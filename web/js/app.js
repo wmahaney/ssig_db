@@ -238,9 +238,10 @@ async function openDetail(e) {
   const graphBox = h("div", { class: "viz" }, "Loading graph…");
   const specBox = h("div", { class: "viz" });
   const simBox = h("div", { class: "sim" });
+  const inspector = h("div", { class: "inspector", hidden: true });
   const links = h("p", { class: "links" });
   $("#detail-body").replaceChildren(
-    h("h3", {}, "Graph"), graphBox, links,
+    h("h3", {}, "Graph"), graphBox, links, inspector,
     h("h3", {}, "Local expansion"), simBox,
     h("h3", {}, "Spectrum"), specBox,
     h("h3", {}, "Metadata"), dl);
@@ -252,7 +253,9 @@ async function openDetail(e) {
     const hecke = e.hecke_bound ?? (e.dimension === 1 && e.L ? e.L.reduce((s, l) => s + 2 * Math.sqrt(l), 0) : null);
     drawSpectrum(specBox, g.spectrum, e.degree, hecke, e.ramanujan_bound);
     stopSim();
-    const view = drawGraph(graphBox, g, { onVertexClick: (i) => sim?.setStart(i) });
+    let view = null;
+    const inspect = (i) => { view?.select(i); if (i != null) showVertex(inspector, g, i, inspect); };
+    view = drawGraph(graphBox, g, { onVertexClick: (i) => { inspect(i); sim?.setStart(i); } });
     sim = view && g.matrix ? setupSimulation(simBox, view, g, e) : null;
     if (!sim) simBox.textContent = "Needs the graph's adjacency to simulate.";
     if (g.fieldLabel) links.append(h("span", {}, g.fieldLabel), " · ");
@@ -266,6 +269,40 @@ function titleFor(e) {
   const L = e.L ? (e.L.length === 1 ? `ℓ = ${e.L[0]}` : `L = {${e.L.join(", ")}}`) : "";
   return `g = ${e.dimension}, p = ${e.p}, ${L}${lvl}`;
 }
+// ---------- vertex inspector ----------
+function showVertex(box, g, i, go) {
+  box.hidden = false;
+  const label = (k) => g.vertexLabels?.[k] ?? String(k);
+  const short = (k) => g.vertexShort?.[k] ?? label(k);
+  const link = (k, suffix = "") => h("button", { type: "button", class: "vlink", title: label(k), onclick: () => go(k) }, short(k) + suffix);
+  const val = (v) => (v && typeof v === "object" && v.matrix
+    ? h("span", { class: "hmat" }, h("table", {}, v.matrix.map((row) => h("tr", {}, row.map((x) => h("td", {}, String(x)))))))
+    : h("span", {}, String(v)));
+  const rows = (g.vertexInfo?.[i] ?? []).flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, val(v))]);
+  // out-neighbours with multiplicity, per degree when available
+  const kinds = g.matrixByEll ?? { "": g.matrix };
+  const nb = Object.entries(kinds).map(([l, M]) => {
+    const items = M[i].map((m, k) => [k, m]).filter(([, m]) => m > 0);
+    return h("div", { class: "nb-row" }, h("span", { class: "nb-key" }, l ? `ℓ = ${l}` : "→"),
+      items.flatMap(([k, m], idx) => [idx ? ", " : "", link(k, m > 1 ? ` ×${m}` : "")]));
+  });
+  // vertices on the same A with a different polarization
+  const A = g.vertices?.[i]?.A;
+  const sibs = A != null && g.encoding?.groups
+    ? g.vertices.map((v, k) => [v, k]).filter(([v, k]) => k !== i && v?.A === A).map(([, k]) => k) : [];
+  const swaps = g.swapMatrix ? g.swapMatrix[i].map((m, k) => [k, m]).filter(([, m]) => m > 0).map(([k]) => k) : [];
+  box.replaceChildren(...[
+    h("div", { class: "insp-head" }, h("strong", {}, "Vertex: ", label(i)),
+      h("button", { type: "button", class: "link", onclick: () => { box.hidden = true; go(null); } }, "close")),
+    h("dl", { class: "meta" }, rows),
+    h("div", { class: "nb" }, h("div", { class: "nb-title" }, "Out-neighbours"), nb),
+    sibs.length ? h("div", { class: "nb" }, h("div", { class: "nb-title" }, "Other polarizations on the same A"),
+      h("div", { class: "nb-row" }, sibs.flatMap((k, idx) => [idx ? ", " : "", link(k)]))) : null,
+    swaps.length ? h("div", { class: "nb" }, h("div", { class: "nb-title" }, "Polarization swaps"),
+      h("div", { class: "nb-row" }, swaps.flatMap((k, idx) => [idx ? ", " : "", link(k)]))) : null,
+  ].filter(Boolean));
+}
+
 // ---------- local expansion simulation ----------
 let sim = null;
 function stopSim() { sim?.stop(); }
@@ -279,7 +316,7 @@ function setupSimulation(box, view, g, e) {
   const cheeger = cheegerLowerBound(d, lambdaSecond);
   let mode = "walk", start = Math.floor(Math.random() * n), step = 0, timer = null, data = null;
 
-  const label = (i) => g.vertexLabels?.[i] ?? String(i);
+  const label = (i) => g.vertexShort?.[i] ?? g.vertexLabels?.[i] ?? String(i);
   const modeBtns = ["walk", "bfs"].map((m) => h("button", { type: "button", class: "seg", "aria-pressed": String(m === mode),
     onclick: () => { mode = m; modeBtns.forEach((b, k) => b.setAttribute("aria-pressed", String(["walk", "bfs"][k] === m))); reset(); } },
     m === "walk" ? "Random walk" : "BFS balls"));
@@ -293,7 +330,7 @@ function setupSimulation(box, view, g, e) {
   const note = h("p", { class: "sim-note" });
   box.replaceChildren(
     h("div", { class: "seg-row" }, modeBtns),
-    h("p", { class: "sim-start" }, "Start at j = ", startLabel, " · ", randBtn, " · or click a vertex"),
+    h("p", { class: "sim-start" }, "Start at ", startLabel, " · ", randBtn, " · or click a vertex"),
     h("div", { class: "sim-controls" }, playBtn, stepBtn, resetBtn),
     status, chart, note);
 
@@ -313,7 +350,8 @@ function setupSimulation(box, view, g, e) {
     startLabel.textContent = label(start);
     if (mode === "bfs") {
       const row = data.rows[step];
-      view.shade(data.dist.map((x) => (x <= step ? 1 - (0.6 * x) / (step + 1) : 0)), start);
+      if (step === 0 && !timer) view.shade(null, start);  // keep the plain drawing until it runs
+      else view.shade(data.dist.map((x) => (x <= step ? 1 - (0.6 * x) / (step + 1) : 0)), start);
       const small = row.ball <= n / 2;
       status.textContent = `r = ${step}: |B_r| = ${row.ball} of ${n}, next sphere ${row.sphere}, ` +
         `e(B, Bᶜ)/|B| = ${row.expansion.toFixed(3)}` +
@@ -328,7 +366,8 @@ function setupSimulation(box, view, g, e) {
         `The ball fills the whole graph at r = ${full} (eccentricity of this start vertex).`;
     } else {
       const p = data.dists[step], mx = Math.max(...p);
-      view.shade(p.map((x) => x / mx), start);
+      if (step === 0 && !timer) view.shade(null, start);
+      else view.shade(p.map((x) => x / mx), start);
       const mt = mixingTime(data.tv, 0.25), mb = data.bound ? mixingTime(data.bound, 0.25) : null;
       status.textContent = `t = ${step}: ‖Pᵗ(x,·) − π‖_TV = ${data.tv[step].toExponential(2)}` +
         (data.bound ? `, spectral bound ${data.bound[step].toExponential(2)}` : "");

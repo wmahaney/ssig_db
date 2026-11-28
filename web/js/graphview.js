@@ -13,7 +13,9 @@ function rng(seed) {
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
 }
 
-export function layout(adj, iters = 400) {
+// groups (optional): group id per vertex; same-group vertices attract, so
+// e.g. polarizations on the same abelian variety A sit together.
+export function layout(adj, iters = 400, groups = null) {
   const n = adj.length;
   const rand = rng(n * 7919 + 17);
   const pos = Array.from({ length: n }, (_, i) => {
@@ -22,6 +24,9 @@ export function layout(adj, iters = 400) {
   });
   const edges = [];
   for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (adj[i][j] || adj[j][i]) edges.push([i, j]);
+  const pulls = [...edges];
+  if (groups) for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++)
+    if (groups[i] != null && groups[i] === groups[j]) pulls.push([i, j], [i, j], [i, j]);
   const k = 1 / Math.sqrt(Math.max(n, 1));
   let temp = 0.2;
   for (let it = 0; it < iters; it++) {
@@ -32,7 +37,7 @@ export function layout(adj, iters = 400) {
       disp[i][0] += (dx / d) * f; disp[i][1] += (dy / d) * f;
       disp[j][0] -= (dx / d) * f; disp[j][1] -= (dy / d) * f;
     }
-    for (const [i, j] of edges) {
+    for (const [i, j] of pulls) {
       const dx = pos[i][0] - pos[j][0], dy = pos[i][1] - pos[j][1];
       const d = Math.hypot(dx, dy) || 1e-6, f = (d * d) / k;
       disp[i][0] -= (dx / d) * f; disp[i][1] -= (dy / d) * f;
@@ -47,29 +52,55 @@ export function layout(adj, iters = 400) {
   return { pos, edges };
 }
 
-// Returns a handle for animating the drawing: shade(values, start) sets each
-// vertex's intensity in [0, 1] (null clears); onVertexClick(i) is called when
-// a vertex is clicked.
+function convexHull(pts) {
+  const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (p.length < 3) return p;
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower = [], upper = [];
+  for (const q of p) { while (lower.length >= 2 && cross(lower.at(-2), lower.at(-1), q) <= 0) lower.pop(); lower.push(q); }
+  for (const q of p.reverse()) { while (upper.length >= 2 && cross(upper.at(-2), upper.at(-1), q) <= 0) upper.pop(); upper.push(q); }
+  return lower.slice(0, -1).concat(upper.slice(0, -1));
+}
+
+// Visual encoding of (A, λ) vertices (see vertexEncoding in data.js):
+//   shape  = kind (circle: Jacobian or g = 1; square: product E1 × E2)
+//   colour = polarization class/type, when the graph has more than one
+//   halo   = vertices on the same underlying A, when there is more than one A
+//   dashed = polarization-swap edges (adjacency_by_kind.swap), toggleable
+// Returns a handle: shade(values, start) for animations, select(i) to mark
+// the inspected vertex. onVertexClick(i) fires on click.
 export function drawGraph(container, graph, { maxVertices = 400, onVertexClick } = {}) {
   container.replaceChildren();
   const adj = graph.matrix;
   if (!adj) { container.textContent = "No adjacency data in this graph file."; return null; }
   const n = adj.length;
   if (n > maxVertices) { container.textContent = `${n} vertices is too many to draw here.`; return null; }
-  const { pos, edges } = layout(adj);
+  const enc = graph.encoding ?? {};
+  const { pos, edges } = layout(adj, 400, enc.groups);
   const xs = pos.map((p) => p[0]), ys = pos.map((p) => p[1]);
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   const W = 360, H = 300, pad = 24;
   const sx = (x) => pad + ((x - x0) / (x1 - x0 || 1)) * (W - 2 * pad);
   const sy = (y) => pad + ((y - y0) / (y1 - y0 || 1)) * (H - 2 * pad);
+  const P = pos.map(([x, y]) => [sx(x), sy(y)]);
   const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "graph-svg", role: "img",
                           "aria-label": `Drawing of a graph with ${n} vertices` });
+
+  if (enc.groups) {
+    const byGroup = new Map();
+    enc.groups.forEach((gid, i) => { if (gid != null) byGroup.set(gid, [...(byGroup.get(gid) ?? []), P[i]]); });
+    for (const pts of byGroup.values()) {
+      const hull = convexHull(pts);
+      svg.append(el("path", { d: "M" + hull.map((q) => q.join(",")).join("L") + "Z", class: "halo" }));
+    }
+  }
+
   // With per-degree adjacency, draw one line per degree present, offset
   // sideways so parallel edges of different degrees stay visible.
   const byEll = graph.matrixByEll && Object.keys(graph.matrixByEll).length > 1 ? graph.matrixByEll : null;
   const ells = byEll ? Object.keys(byEll).sort((a, b) => a - b) : [];
   for (const [i, j] of edges) {
-    const [x1, y1, x2, y2] = [sx(pos[i][0]), sy(pos[i][1]), sx(pos[j][0]), sy(pos[j][1])];
+    const [[x1, y1], [x2, y2]] = [P[i], P[j]];
     if (!byEll) {
       const m = Math.max(adj[i][j], adj[j][i]);
       svg.append(el("line", { x1, y1, x2, y2, class: "edge", "stroke-width": 1 + 0.8 * (m - 1) }));
@@ -84,40 +115,70 @@ export function drawGraph(container, graph, { maxVertices = 400, onVertexClick }
         class: `edge edge-c${ells.indexOf(l) % 6}`, "stroke-width": 1 + 0.8 * (m - 1) }));
     });
   }
+  const swapLayer = el("g", { class: "swap-layer" });
+  if (graph.swapMatrix) {
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++)
+      if (graph.swapMatrix[i][j] || graph.swapMatrix[j][i])
+        swapLayer.append(el("line", { x1: P[i][0], y1: P[i][1], x2: P[j][0], y2: P[j][1], class: "swap-edge" }));
+    svg.append(swapLayer);
+  }
+
   const r = n > 60 ? 3 : 5;
-  const circles = [];
-  pos.forEach(([x, y], i) => {
-    if (adj[i][i]) svg.append(el("circle", { cx: sx(x), cy: sy(y) - r - 3, r: r + 1, class: "loop" }));
-    const c = el("circle", { cx: sx(x), cy: sy(y), r, class: "vertex" });
-    circles.push(c);
+  const marks = [];
+  P.forEach(([x, y], i) => {
+    if (adj[i][i]) svg.append(el("circle", { cx: x, cy: y - r - 3, r: r + 1, class: "loop" }));
+    const square = enc.shapes?.[i] === "square";
+    const c = square
+      ? el("rect", { x: x - r, y: y - r, width: 2 * r, height: 2 * r, class: "vertex" })
+      : el("circle", { cx: x, cy: y, r, class: "vertex" });
+    if (enc.colors?.[i] != null) c.classList.add(`vc${enc.colors[i] % 6}`);
+    c.dataset.cx = x; c.dataset.cy = y;
+    marks.push(c);
     if (onVertexClick) { c.style.cursor = "pointer"; c.addEventListener("click", () => onVertexClick(i)); }
-    const t = el("title"); t.textContent = `j = ${graph.vertexLabels?.[i] ?? i}` + (adj[i][i] ? ` (${adj[i][i]} loop${adj[i][i] > 1 ? "s" : ""})` : "");
+    const t = el("title");
+    t.textContent = (graph.vertexLabels?.[i] ?? String(i)) + (adj[i][i] ? ` (${adj[i][i]} loop${adj[i][i] > 1 ? "s" : ""})` : "");
     c.append(t);
     svg.append(c);
   });
   container.append(svg);
-  if (byEll) {
+
+  const legendItems = [
+    ...ells.map((l) => `<i class="sw edge-c${ells.indexOf(l) % 6}"></i>ℓ = ${l}`),
+    ...(enc.legend ?? []),
+  ];
+  if (legendItems.length || graph.swapMatrix) {
     const legend = document.createElement("div");
     legend.className = "legend";
-    for (const l of ells) {
-      const s = document.createElement("span");
-      s.innerHTML = `<i class="sw edge-c${ells.indexOf(l) % 6}"></i>ℓ = ${l}`;
-      legend.append(s);
+    for (const html of legendItems) { const s = document.createElement("span"); s.innerHTML = html; legend.append(s); }
+    if (graph.swapMatrix) {
+      const lab = document.createElement("label");
+      lab.className = "swap-toggle";
+      const cb = document.createElement("input");
+      cb.type = "checkbox"; cb.checked = true;
+      cb.addEventListener("change", () => { swapLayer.style.display = cb.checked ? "" : "none"; });
+      lab.append(cb, " polarization swaps ", Object.assign(document.createElement("i"), { className: "sw swap" }));
+      legend.append(lab);
     }
     container.append(legend);
   }
-  const baseR = r;
+
+  const setSize = (c, s) => {
+    const x = +c.dataset.cx, y = +c.dataset.cy;
+    if (c.tagName === "rect") { c.setAttribute("x", x - s); c.setAttribute("y", y - s); c.setAttribute("width", 2 * s); c.setAttribute("height", 2 * s); }
+    else c.setAttribute("r", s);
+  };
   return {
-    circles,
+    circles: marks,
     shade(values, start = null) {
-      circles.forEach((c, i) => {
+      marks.forEach((c, i) => {
         const v = values?.[i];
         c.classList.toggle("dim", values != null && !(v > 0));
         c.classList.toggle("start", i === start);
         c.setAttribute("fill-opacity", values == null || !(v > 0) ? "" : String(0.25 + 0.75 * Math.min(1, v)));
-        c.setAttribute("r", values == null ? baseR : baseR * (0.7 + 0.9 * Math.min(1, Math.sqrt(Math.max(0, v ?? 0)))));
+        setSize(c, values == null ? r : r * (0.7 + 0.9 * Math.min(1, Math.sqrt(Math.max(0, v ?? 0)))));
       });
     },
+    select(i) { marks.forEach((c, k) => c.classList.toggle("selected", k === i)); },
   };
 }
 

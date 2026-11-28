@@ -103,3 +103,26 @@ test("graph file: neighbour lists, real eigenvalues, [a,b] vertices", () => {
   const g2 = normalizeGraph({ adjacency: [[0, 1]], adjacency_by_ell: { 2: [[0, 0, 0]], 3: [[0, 0, 0, 0]] } });
   assert.deepEqual(g2.matrixByEll, { 2: [[3]], 3: [[4]] });
 });
+
+import { vertexEncoding, vertexInfo, vertexLabel } from "../js/data.js";
+test("(A, λ) vertex encoding", () => {
+  const V = [
+    { A: "A1", kind: "jacobian", type: [1, 1], hermitian: [["1", "0"], ["0", "1"]], invariants: { igusa_clebsch: [[1, 0], [2, 0], [3, 1], [4, 0]] } },
+    { A: "A1", kind: "product", type: [1, 2], factors: [[1, 0], [2, 3]] },
+    { A: "A2", kind: "jacobian", type: [1, 1] },
+  ];
+  const enc = vertexEncoding(V);
+  assert.deepEqual(enc.shapes, ["circle", "square", "circle"]);
+  assert.deepEqual(enc.colors, [0, 1, 0]);
+  assert.deepEqual(enc.groups, ["A1", "A1", "A2"]);
+  // principal case: every vertex on the same A → no grouping, one type → no colours
+  const P = vertexEncoding([{ A: "E^2", kind: "jacobian", type: [1, 1] }, { A: "E^2", kind: "jacobian", type: [1, 1] }]);
+  assert.equal(P.groups, undefined); assert.equal(P.colors, undefined); assert.equal(P.shapes, undefined);
+  assert.deepEqual(vertexEncoding([[1, 0], [2, 3]]), {});
+  assert.match(vertexLabel(V[1]), /\(1, 2 \+ 3t\)/);
+  assert.match(vertexLabel(V[0]), /IC = \(1 : 2 : 3 \+ t : 4\)/);
+  const info = Object.fromEntries(vertexInfo(V[0]));
+  assert.deepEqual(info["Hermitian form H"], { matrix: [["1", "0"], ["0", "1"]] });
+  assert.equal(info["Polarization type"], "(1,1)");
+  assert.deepEqual(vertexInfo([5, 0], 2), [["j", "5"], ["j ∈ F_p", "yes"], ["#Aut(E)/2", "2"]]);
+});

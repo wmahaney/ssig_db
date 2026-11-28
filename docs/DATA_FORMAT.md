@@ -76,3 +76,27 @@ but not shown as columns.
 
 All keys are optional; the detail panel shows whatever is present. `normalizeGraph` in
 `web/js/data.js` converts this into what the drawing code uses.
+
+## Higher dimension: (A, λ) vertices
+
+For g ≥ 2 each entry of `vertices` is an object describing the pair (A, λ), following
+`docs/SCHEMA.md` item 2a: `A`, `kind` (`"jacobian"` or `"product"`), `hermitian` (g×g strings),
+`type` (polarization type), `invariants.igusa_clebsch`, `factors` (two j-invariants for
+products), `aut_order`, `polarization_class`. Optional `adjacency_by_kind.swap` holds
+polarization-swap edges in the same out-neighbour format.
+
+How the page shows them:
+
+| visual | meaning | when |
+|---|---|---|
+| shape: circle / square | Jacobian / product E₁ × E₂ | any product vertex present |
+| colour | polarization type, e.g. (1,1) vs (1,2) | more than one type in the graph |
+| shaded halo | vertices on the same A | more than one A, and not all on one A |
+| dashed red edge (toggle) | polarization swap | `adjacency_by_kind.swap` present |
+
+Clicking a vertex opens an inspector with A, kind, type, λ class, the Hermitian form H as a
+matrix, the invariants, #Aut, the out-neighbours by degree, and the other polarizations on the same
+A, each clickable. For principal polarizations every vertex has A = E^g, so no halo is drawn.
+
+`web/tests/fixtures/synthetic-g2/` is a **synthetic** graph (random structure, not real data)
+used only to exercise this view: open `web/?index=tests/fixtures/synthetic-g2/index.json`.
