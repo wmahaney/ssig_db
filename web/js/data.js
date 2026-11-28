@@ -243,6 +243,7 @@ export function normalizeGraph(g) {
   // products, "Jac k" for Jacobians (full invariants are in the inspector).
   const vertexShort = vertices.map((v, i) => {
     if (!v || typeof v !== "object" || Array.isArray(v)) return fmtFp2(v);
+    if (v.label) return v.label;
     if (v.kind === "product" && Array.isArray(v.factors)) return `(${v.factors.map(fmtFp2).join(", ")})`;
     return `${v.kind === "jacobian" ? "Jac" : "v"} ${i}`;
   });
