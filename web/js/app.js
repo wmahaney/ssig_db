@@ -1,5 +1,5 @@
 import { loadIndex, loadGraph, graphUrl, DIMENSION_NAMES } from "./data.js";
-import { buildPredicate, sortEntries, stateToQuery, queryToState, toCSV } from "./filters.js";
+import { buildPredicate, sortEntries, stateToQuery, queryToState, toCSV, SET_MODES } from "./filters.js";
 import { drawGraph, drawSpectrum } from "./graphview.js";
 
 const params = new URLSearchParams(location.search);
@@ -8,9 +8,9 @@ const params = new URLSearchParams(location.search);
 const CANDIDATE_INDEXES = params.get("index") ? [params.get("index")] : ["../data/index.json", "sample/index.json"];
 let INDEX_URL;
 const PAGE_SIZE = 50;
-const PRIMARY_NUMERIC = ["p", "ell", "L"];
-const DEFAULT_COLUMNS = ["dimension", "p", "ell", "L", "level_structure", "num_vertices",
-                         "lambda2", "spectral_gap", "is_ramanujan", "diameter"];
+const PRIMARY_NUMERIC = ["p", "N"];
+const DEFAULT_COLUMNS = ["dimension", "p", "L", "N", "level_structure", "polarization", "num_vertices",
+                         "degree", "lambda2", "spectral_gap", "is_ramanujan", "diameter"];
 const COLS_KEY = "ssig.columns";
 
 const $ = (s) => document.querySelector(s);
@@ -31,6 +31,7 @@ function fmtValue(f, v) {
   if (v == null) return h("span", { class: "muted" }, "—");
   if (f.type === "bool") return h("span", { class: v ? "yes" : "no" }, v ? "yes" : "no");
   if (f.type === "float") return String(+v.toFixed(4));
+  if (Array.isArray(v)) return `{${v.join(", ")}}`;
   if (f.key === "level_structure") return formatLevel(v);
   return String(v);
 }
@@ -61,21 +62,32 @@ function buildFilters() {
     value: d, label: DIMENSION_NAMES[d] ?? `g = ${d}`, count: dimCounts[d] ?? 0,
   }))));
 
-  for (const key of PRIMARY_NUMERIC) if (byKey[key]) panel.append(numericInput(byKey[key], hintFor(key)));
+  if (byKey.p) panel.append(numericInput(byKey.p, hintFor("p")));
+  if (byKey.L?.type === "set") panel.append(setInput(byKey.L));
+  if (byKey.N) panel.append(numericInput(byKey.N, hintFor("N")));
 
   if (byKey.level_structure) {
     const c = countBy("level_structure");
     panel.append(chipGroup("level_structure", "Level structure",
       Object.keys(c).sort().map((v) => ({ value: v, label: formatLevel(v), count: c[v] }))));
   }
+  for (const key of ["polarization", "mu"]) {
+    if (!byKey[key] || byKey[key].type !== "category") continue;
+    const c = countBy(key);
+    const opts = Object.keys(c).filter((v) => v !== "null" && v !== "undefined").sort();
+    if (!opts.length) continue;
+    panel.append(chipGroup(key, byKey[key].label, opts.map((v) => ({ value: v, label: v, count: c[v] }))));
+  }
   for (const f of fields.filter((f) => f.type === "bool")) panel.append(boolSelect(f));
 
-  const more = h("details", { class: "more", open: fields.some((f) => isMoreNumeric(f) && state.numeric[f.key]) || undefined },
+  const more = h("details", { class: "more", open: fields.some((f) => (isMoreNumeric(f) && state.numeric[f.key]) ||
+      (f.type === "set" && f.key !== "L" && state.setFilters[f.key]?.text)) || undefined },
     h("summary", {}, "More filters"),
     fields.filter(isMoreNumeric).map((f) => numericInput(f, rangeHint(f))));
   panel.append(more);
 
-  const cats = fields.filter((f) => f.type === "category" && f.key !== "level_structure");
+  for (const f of fields.filter((f) => f.type === "set" && f.key !== "L")) more.append(setInput(f));
+  const cats = fields.filter((f) => f.type === "category" && !["level_structure", "polarization", "mu"].includes(f.key));
   for (const f of cats) {
     const c = countBy(f.key);
     more.append(chipGroup(f.key, f.label, Object.keys(c).sort().map((v) => ({ value: v, label: v, count: c[v] }))));
@@ -103,12 +115,30 @@ function rangeHint(f) {
 function numericInput(f, hint) {
   const id = `f-${f.key}`;
   const input = h("input", { id, type: "text", inputmode: "text", autocomplete: "off", spellcheck: "false",
-    placeholder: f.key === "L" ? "e.g. 1, 2-11" : "e.g. 7, 5-100, >50",
+    placeholder: f.key === "N" ? "e.g. 1, 2-11" : "e.g. 7, 5-100, >50",
     value: state.numeric[f.key] ?? "",
     oninput: (ev) => { state.numeric[f.key] = ev.target.value; update(); } });
   return h("div", { class: "field" },
     h("label", { for: id, title: f.title }, f.label, h("span", { class: "hint" }, hint)),
     input, h("div", { class: "err", id: `${id}-err`, "aria-live": "polite" }));
+}
+
+function setInput(f) {
+  const id = `f-${f.key}`;
+  const cur = state.setFilters[f.key] ?? (state.setFilters[f.key] = { text: "", mode: "exact" });
+  const sets = [...new Set(db.entries.map((e) => (e[f.key] ?? []).join(",")).filter(Boolean))]
+    .sort((a, b) => a.length - b.length || a.localeCompare(b, undefined, { numeric: true }));
+  const hint = sets.length <= 5 ? sets.map((s) => `{${s}}`).join(" ") : `${sets.length} sets`;
+  const labels = { exact: "exactly", contains: "contains", within: "within", any: "any of" };
+  return h("div", { class: "field" },
+    h("label", { for: id, title: f.title }, f.label, h("span", { class: "hint" }, hint)),
+    h("div", { class: "set-row" },
+      h("select", { "aria-label": `${f.label} match mode`, title: "exactly: L = S · contains: L ⊇ S · within: L ⊆ S · any of: L ∩ S ≠ ∅",
+        onchange: (ev) => { cur.mode = ev.target.value; update(); } },
+        SET_MODES.map((m) => h("option", { value: m, selected: cur.mode === m || undefined }, labels[m]))),
+      h("input", { id, type: "text", autocomplete: "off", spellcheck: "false", placeholder: "e.g. 2,3",
+        value: cur.text, oninput: (ev) => { cur.text = ev.target.value; update(); } })),
+    h("div", { class: "err", id: `${id}-err`, "aria-live": "polite" }));
 }
 
 function chipGroup(key, label, options) {
@@ -214,7 +244,8 @@ async function openDetail(e) {
     const g = await loadGraph(INDEX_URL, e);
     if (selectedId !== e.id) return;
     if (!g) { graphBox.textContent = "No graph file for this entry."; return; }
-    drawSpectrum(specBox, g.spectrum, e.degree, e.ramanujan_bound ?? (e.dimension === 1 ? 2 * Math.sqrt(e.ell) : null));
+    const hecke = e.hecke_bound ?? (e.dimension === 1 && e.L ? e.L.reduce((s, l) => s + 2 * Math.sqrt(l), 0) : null);
+    drawSpectrum(specBox, g.spectrum, e.degree, hecke, e.ramanujan_bound);
     drawGraph(graphBox, g);
     if (g.fieldLabel) links.append(h("span", {}, g.fieldLabel), " · ");
     links.append(h("a", { href: graphUrl(INDEX_URL, e), download: `${e.id}.json` }, "Download graph JSON"));
@@ -223,8 +254,9 @@ async function openDetail(e) {
   }
 }
 function titleFor(e) {
-  const lvl = e.level_structure && e.level_structure !== "none" ? `, ${formatLevel(e.level_structure)}(${e.L ?? "?"})` : "";
-  return `g = ${e.dimension}, p = ${e.p}, ℓ = ${e.ell}${lvl}`;
+  const lvl = e.level_structure && e.level_structure !== "none" ? `, ${formatLevel(e.level_structure)}(${e.N ?? "?"})` : "";
+  const L = e.L ? (e.L.length === 1 ? `ℓ = ${e.L[0]}` : `L = {${e.L.join(", ")}}`) : "";
+  return `g = ${e.dimension}, p = ${e.p}, ${L}${lvl}`;
 }
 function closeDetail() {
   $("#detail").hidden = true;
@@ -254,7 +286,7 @@ async function main() {
   $("#search").value = state.search;
   $("#search").addEventListener("input", (ev) => { state.search = ev.target.value; update(); });
   $("#reset").addEventListener("click", () => {
-    state = { numeric: {}, sets: {}, bools: {}, search: "", sort: null };
+    state = { numeric: {}, sets: {}, setFilters: {}, bools: {}, search: "", sort: null };
     $("#search").value = "";
     buildFilters(); update();
   });

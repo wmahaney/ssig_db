@@ -2,6 +2,7 @@
   --bg: #fbfaf7; --surface: #ffffff; --surface-2: #f3f1ec; --ink: #1d1c1a; --muted: #6b6760;
   --line: #e3dfd6; --accent: #2f5d8a; --accent-ink: #ffffff; --accent-soft: #e4ecf5;
   --good: #2c7a4b; --bad: #a33b2b; --band: rgba(47, 93, 138, 0.12);
+  --c0: #2f5d8a; --c1: #c0602b; --c2: #3c8a5a; --c3: #8a4f9e; --c4: #b38a1d; --c5: #2a8a8a;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
@@ -12,12 +13,14 @@
     --bg: #161614; --surface: #1e1e1b; --surface-2: #272723; --ink: #ecebe6; --muted: #a29f96;
     --line: #34332f; --accent: #8db6e0; --accent-ink: #10202f; --accent-soft: #243444;
     --good: #7cc79a; --bad: #e88b7c; --band: rgba(141, 182, 224, 0.16); color-scheme: dark;
+    --c0: #8db6e0; --c1: #f0a070; --c2: #84c99c; --c3: #c79be0; --c4: #e3c062; --c5: #74cccc;
   }
 }
 :root[data-theme="dark"] {
   --bg: #161614; --surface: #1e1e1b; --surface-2: #272723; --ink: #ecebe6; --muted: #a29f96;
   --line: #34332f; --accent: #8db6e0; --accent-ink: #10202f; --accent-soft: #243444;
   --good: #7cc79a; --bad: #e88b7c; --band: rgba(141, 182, 224, 0.16); color-scheme: dark;
+    --c0: #8db6e0; --c1: #f0a070; --c2: #84c99c; --c3: #c79be0; --c4: #e3c062; --c5: #74cccc;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 var(--sans); }
@@ -128,3 +131,14 @@ tbody tr:last-child td { border-bottom: 0; }
   .results { padding: 12px 16px; }
   #search { width: 100%; order: 5; }
 }
+
+.edge-c0 { stroke: var(--c0); } .edge-c1 { stroke: var(--c1); } .edge-c2 { stroke: var(--c2); }
+.edge-c3 { stroke: var(--c3); } .edge-c4 { stroke: var(--c4); } .edge-c5 { stroke: var(--c5); }
+.edge[class*="edge-c"] { stroke-opacity: 0.75; }
+.legend { display: flex; gap: 14px; padding: 4px 6px 2px; font-size: 0.8rem; color: var(--muted); }
+.sw { display: inline-block; width: 14px; height: 3px; margin-right: 5px; vertical-align: middle; border-radius: 2px; }
+i.edge-c0 { background: var(--c0); } i.edge-c1 { background: var(--c1); } i.edge-c2 { background: var(--c2); }
+i.edge-c3 { background: var(--c3); } i.edge-c4 { background: var(--c4); } i.edge-c5 { background: var(--c5); }
+.ram-tick { stroke: var(--bad); stroke-width: 1.5; stroke-dasharray: 3 2; }
+.set-row { display: grid; grid-template-columns: auto 1fr; gap: 6px; }
+.set-row select { padding: 7px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }

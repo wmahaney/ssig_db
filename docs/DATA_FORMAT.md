@@ -23,26 +23,36 @@ A bare array of entries is also accepted. For a large database the index may ins
 The page tries `data/index.json` first and falls back to the bundled sample `web/sample/index.json`.
 `web/?index=<url>` loads any other index.
 
-## Entry fields
+## Entry fields (schema_version 2)
 
 | field | type | meaning |
 |---|---|---|
-| `id` | string | unique id (generated from the fields below if absent) |
+| `id` | string | unique id, e.g. `d1.N1.p103.L2-3` |
 | `dimension` | int | g: 1 elliptic curves, 2 abelian surfaces, 3 threefolds, 4 fourfolds (default 1) |
 | `p` | int | characteristic |
-| `ell` | int | isogeny degree ℓ (aliases `l`, `ℓ`) |
-| `L` | int | level N; 1 when `level_structure` is `"none"` |
-| `level_structure` | string | `"none"`, `"Gamma0"`, `"Gamma1"`, `"full"`, ... (default `"none"`) |
-| `num_vertices`, `num_arcs`, `num_edges`, `degree` | int | sizes |
+| `L` | list of int | **set** of isogeny degrees used for edges, sorted, e.g. `[2]`, `[2, 3]` |
+| `N` | int | level-structure modulus (structure for a subgroup of GL₂(ℤ/Nℤ)); 1 = none |
+| `level_structure` | string | `"none"`, `"Gamma0"`, `"Gamma1"`, `"full"` |
+| `polarization` | string | e.g. `"principal"` (all g = 1 entries), later `"(1,2)"` |
+| `mu` | string or null | μ for μ-isogeny graphs (e.g. `"2+sqrt5"`), with `rm_disc`, `mu_norm` |
+| `num_vertices`, `num_directed_edges`, `degree` | int | sizes; `degree` = Σ_{ℓ∈L} (ℓ+1) |
 | `lambda2` | float | largest non-trivial \|eigenvalue\| |
 | `spectral_gap` | float | `degree − lambda2` (computed if absent) |
-| `ramanujan_bound`, `is_ramanujan` | float, bool | 2√ℓ for g = 1, and whether `lambda2` ≤ it |
+| `hecke_bound` | float | Σ_{ℓ∈L} 2√ℓ, shaded in the spectrum plot |
+| `ramanujan_bound`, `is_ramanujan` | float, bool | graph-theoretic 2√(degree − 1); for \|L\| > 1 this is smaller than `hecke_bound`, so such graphs can fail it |
 | `diameter`, `girth`, `num_loops`, `num_multi_edges` | int | structure |
 | `graph_file` | string | path to the full graph, **relative to the repository root** (the parent of the index's directory) |
 
-Any other numeric, boolean or short-categorical field is picked up automatically: it appears as a
-column and as a filter under "More filters". Lists and objects are kept in the record but not shown
-as columns.
+The filter page has a set filter for `L` with four modes: *exactly* (L = S), *contains* (L ⊇ S),
+*within* (L ⊆ S) and *any of* (L ∩ S ≠ ∅). `N` takes numeric ranges; `polarization` and `mu` are
+chip filters, so switching polarization or μ is one click.
+
+Schema-1 entries (single `ell` plus numeric `L` meaning the level) are converted on load:
+`L ← [ell]`, `N ← L`.
+
+Any other numeric, boolean, short-categorical or list-of-numbers field is picked up automatically:
+it appears as a column and as a filter under "More filters". Nested objects are kept in the record
+but not shown as columns.
 
 ## Graph file
 
@@ -59,6 +69,8 @@ as columns.
 - `adjacency[i]` is the list of out-neighbours of vertex i with repetition, so the adjacency
   matrix is $A_{ik} = $ number of times k occurs in `adjacency[i]`. It is not symmetric at
   $j = 0, 1728$.
+- `adjacency_by_ell` (optional): `{"2": lists, "3": lists}`, the same per degree in L; the drawing
+  colours edges by degree when it is present.
 - `eigenvalues` is real (the Brandt matrix is self-adjoint for the inner product weighted by
   $1/|\mathrm{Aut}(E)|$), listed in descending order.
 

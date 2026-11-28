@@ -3,8 +3,8 @@ A database of various types of supersingular isogeny graphs
 
 ## Browsing the database
 
-`web/` is a static page for browsing and filtering the graphs by dimension, p, ℓ, level L and
-level structure, and by any stored invariant (spectral gap, λ₂, diameter, ...). Click a row to see
+`web/` is a static page for browsing and filtering the graphs by dimension, p, the set L of isogeny
+degrees, level N, level structure, polarization and μ, and by any stored invariant (spectral gap, λ₂, diameter, ...). Click a row to see
 the graph, its spectrum against the Ramanujan bound, and download the full graph.
 
 Run it locally from the repository root:

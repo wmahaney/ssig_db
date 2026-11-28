@@ -15,8 +15,8 @@ export const KNOWN_FIELDS = {
   id:              { label: "ID", type: "string" },
   dimension:       { label: "g", type: "int", title: "Dimension of the abelian varieties" },
   p:               { label: "p", type: "int", title: "Characteristic" },
-  ell:             { label: "ℓ", type: "int", title: "Isogeny degree" },
-  L:               { label: "L", type: "int", title: "Level N (1 = no level structure)" },
+  L:               { label: "L", type: "set", title: "Set of isogeny degrees, e.g. {2, 3}" },
+  N:               { label: "N", type: "int", title: "Level: GL₂(ℤ/Nℤ) level structure modulus (1 = none)" },
   level_structure: { label: "Level structure", type: "category" },
   num_vertices:    { label: "Vertices", type: "int" },
   num_arcs:        { label: "Arcs", type: "int", title: "Directed edges, with multiplicity" },
@@ -24,7 +24,7 @@ export const KNOWN_FIELDS = {
   degree:          { label: "Degree", type: "int" },
   lambda2:         { label: "λ₂", type: "float", title: "Largest non-trivial |eigenvalue|" },
   spectral_gap:    { label: "Spectral gap", type: "float", title: "degree − λ₂" },
-  ramanujan_bound: { label: "Ramanujan bound", type: "float" },
+  ramanujan_bound: { label: "Ramanujan bound", type: "float", title: "2√(degree − 1)" },
   is_ramanujan:    { label: "Ramanujan", type: "bool" },
   diameter:        { label: "Diameter", type: "int" },
   girth:           { label: "Girth", type: "int" },
@@ -44,18 +44,33 @@ export const KNOWN_FIELDS = {
   has_j1728:       { label: "Has j=1728", type: "bool" },
   p_mod_12:        { label: "p mod 12", type: "int" },
   source:          { label: "Source", type: "category" },
+  polarization:    { label: "Polarization", type: "category" },
+  mu:              { label: "μ", type: "category", title: "μ for μ-isogeny graphs (real multiplication / higher dimension)" },
+  rm_disc:         { label: "RM disc", type: "int", title: "Discriminant of the real field for μ" },
+  mu_norm:         { label: "N(μ)", type: "int", title: "Norm of μ" },
+  hecke_bound:     { label: "Hecke bound", type: "float", title: "Σ_{ℓ∈L} 2√ℓ" },
+  L_label:         { label: "L label", type: "string", hidden: true },
 };
 
-const ALIASES = { l: "ell", ℓ: "ell", g: "dimension", dim: "dimension", level: "L", n: "num_vertices" };
+const ALIASES = { l: "ell", ℓ: "ell", g: "dimension", dim: "dimension", level: "N", μ: "mu" };
 
 export function normalizeEntry(raw) {
   const e = {};
   for (const [k, v] of Object.entries(raw)) e[ALIASES[k] ?? k] = v;
   if (e.dimension == null) e.dimension = 1;
+  if (e.polarization == null && e.dimension === 1) e.polarization = "principal";
   if (e.level_structure == null || e.level_structure === "") e.level_structure = "none";
-  if (e.L === undefined) e.L = e.level_structure === "none" ? 1 : null;
+  // Schema v1 data used L for the level and ell for the single degree.
+  // Now L is the set of isogeny degrees and N the level modulus.
+  if (!Array.isArray(e.L)) {
+    if (e.N == null && typeof e.L === "number") e.N = e.L;
+    e.L = e.ell != null ? [e.ell] : e.L == null ? null : [e.L];
+  }
+  if (Array.isArray(e.L)) e.L = [...e.L].sort((a, b) => a - b);
+  delete e.ell;
+  if (e.N == null) e.N = e.level_structure === "none" ? 1 : null;
   if (e.spectral_gap == null && e.degree != null && e.lambda2 != null) e.spectral_gap = e.degree - e.lambda2;
-  if (e.id == null) e.id = `g${e.dimension}-p${e.p}-l${e.ell}-${e.level_structure}${e.L ?? ""}`;
+  if (e.id == null) e.id = `g${e.dimension}-p${e.p}-L${(e.L ?? []).join("_")}-N${e.N ?? ""}`;
   return e;
 }
 
@@ -63,6 +78,7 @@ function inferType(values) {
   const vs = values.filter((v) => v !== null && v !== undefined);
   if (!vs.length) return "string";
   if (vs.every((v) => typeof v === "boolean")) return "bool";
+  if (vs.every((v) => Array.isArray(v) && v.every((x) => typeof x === "number"))) return "set";
   if (vs.every((v) => typeof v === "number")) return vs.every(Number.isInteger) ? "int" : "float";
   if (vs.every((v) => typeof v === "string") && new Set(vs).size <= 30) return "category";
   return "string";
@@ -81,8 +97,8 @@ export function describeFields(entries) {
       const type = meta.type ?? inferType(values);
       return { key, label: meta.label ?? key, title: meta.title ?? "", type, hidden: !!meta.hidden };
     })
-    // complex objects (arrays, nested) are not table columns
-    .filter((f) => !entries.some((e) => e[f.key] !== null && typeof e[f.key] === "object"));
+    // nested objects / non-numeric lists are not table columns; number lists are "set"
+    .filter((f) => f.type === "set" || !entries.some((e) => e[f.key] !== null && typeof e[f.key] === "object"));
 }
 
 export function resolveUrl(base, rel) {
@@ -123,7 +139,8 @@ export function graphUrl(indexUrl, entry) {
 // Graph files store adjacency as out-neighbour lists: adjacency[i] lists the
 // ell+1 targets of vertex i with repetition, so A[i][k] = count of k in it.
 // Eigenvalues are real ("eigenvalues", descending). Vertices are [a, b]
-// meaning j = a + b t. normalizeGraph turns this into what graphview.js draws:
+// meaning j = a + b t. Optional adjacency_by_ell: {"2": lists, "3": lists}
+// gives the same per isogeny degree. normalizeGraph turns this into what graphview.js draws:
 // { matrix, vertexLabels, spectrum: [[re, im]], fieldLabel }.
 export function normalizeGraph(g) {
   if (!g) return null;
@@ -148,7 +165,15 @@ export function normalizeGraph(g) {
   let fieldLabel = "";
   if (typeof g.field === "string") fieldLabel = g.field;
   else if (g.field?.modulus_str) fieldLabel = `j-invariants in F_p[t]/(${g.field.modulus_str})`;
-  return { ...g, matrix, vertexLabels, spectrum, fieldLabel };
+  const toMatrix = (lists) => lists.map((row) => {
+    const out = new Array(lists.length).fill(0);
+    for (const k of row) out[k]++;
+    return out;
+  });
+  const matrixByEll = g.adjacency_by_ell
+    ? Object.fromEntries(Object.entries(g.adjacency_by_ell).map(([l, lists]) => [l, toMatrix(lists)]))
+    : null;
+  return { ...g, matrix, matrixByEll, vertexLabels, spectrum, fieldLabel };
 }
 
 export async function loadGraph(indexUrl, entry) {

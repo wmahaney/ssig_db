@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Generate a small *sample* dataset so the web frontend has real data to show.
 
-Builds supersingular ell-isogeny graphs of elliptic curves over F_{p^2}
-(dimension 1, no level structure) for ell in {2, 3} and small primes p.
+Builds supersingular isogeny graphs of elliptic curves over F_{p^2}
+(dimension 1, no level structure) for L = {2}, {3}, {2, 3} and small primes p.
 This is a stand-in until the main generation pipeline lands; it writes
 data in the format documented in docs/DATA_FORMAT.md.
 
@@ -135,8 +135,9 @@ def build(p, ell):
     return F, js, A
 
 
-def graph_stats(A, ell):
+def graph_stats(A, Ls):
     n = A.shape[0]
+    degree = sum(l + 1 for l in Ls)
     # A is self-adjoint for the inner product weighted by 1/|Aut(E)| (Brandt
     # matrix), so the spectrum is real; eigvals returns tiny imaginary noise.
     eig = np.linalg.eigvals(A.astype(float))
@@ -158,19 +159,27 @@ def graph_stats(A, ell):
         diam = max(diam, max(dist.values()))
     loops = int(np.trace(A))
     multi = int(sum(max(0, A[i, j] - 1) for i in range(n) for j in range(n) if i != j))
+    ram = 2 * math.sqrt(degree - 1)
     return {
         "num_vertices": n,
-        "num_arcs": int(A.sum()),  # directed edges with multiplicity = n * (ell + 1)
-        "degree": ell + 1,
+        "num_directed_edges": int(A.sum()),  # = n * degree
+        "degree": degree,
         "lambda2": round(lam2, 6),
-        "spectral_gap": round(ell + 1 - lam2, 6),
-        "ramanujan_bound": round(2 * math.sqrt(ell), 6),
-        "is_ramanujan": bool(lam2 <= 2 * math.sqrt(ell) + 1e-9),
+        "spectral_gap": round(degree - lam2, 6),
+        "hecke_bound": round(sum(2 * math.sqrt(l) for l in Ls), 6),
+        "ramanujan_bound": round(ram, 6),
+        "is_ramanujan": bool(lam2 <= ram + 1e-9),
         "diameter": diam,
         "num_loops": loops,
         "num_multi_edges": multi,
         "is_symmetric": bool(np.array_equal(A, A.T)),
     }, sorted((round(float(e.real), 6) for e in eig), reverse=True)
+
+
+def lists(A):
+    """Out-neighbour lists with repetition: A[i][k] = lists[i].count(k)."""
+    n = A.shape[0]
+    return [[k for k in range(n) for _ in range(A[i, k])] for i in range(n)]
 
 
 def main():
@@ -183,31 +192,36 @@ def main():
     for p in range(5, args.max_p + 1):
         if not is_prime(p):
             continue
+        mats = {}
         for ell in (2, 3):
-            if ell == p:
-                continue
-            F, js, A = build(p, ell)
-            stats, spectrum = graph_stats(A, ell)
-            gid = f"g1-p{p}-l{ell}-none"
+            F, js, mats[ell] = build(p, ell)
+        # Single-degree graphs, and the union graph for L = {2, 3}
+        # (A_2 and A_3 are commuting Hecke operators on the same vertex set).
+        for Ls in ([2], [3], [2, 3]):
+            A = sum(mats[l] for l in Ls)
+            stats, spectrum = graph_stats(A, Ls)
+            Llab = "-".join(map(str, Ls))
+            gid = f"d1.N1.p{p}.L{Llab}"
             graph = {
                 "id": gid, "field": {"p": p, "modulus_str": f"t^2 - {F.n}"},
                 "vertices": [list(j) for j in js],  # [a, b] means j = a + b t
-                # out-neighbour lists with repetition: A[i][k] = adjacency[i].count(k)
-                "adjacency": [[k for k in range(len(js)) for _ in range(A[i, k])] for i in range(len(js))],
+                "adjacency": lists(A),
+                "adjacency_by_ell": {str(l): lists(mats[l]) for l in Ls},
                 "eigenvalues": spectrum,
             }
-            with open(os.path.join(args.out, "graphs", gid + ".json"), "w") as fh:
+            fname = f"p{p}-L{Llab}.json"
+            with open(os.path.join(args.out, "graphs", fname), "w") as fh:
                 json.dump(graph, fh, separators=(",", ":"))
             entries.append({
-                "id": gid, "dimension": 1, "p": p, "ell": ell, "L": 1,
-                "level_structure": "none", **stats,
-                "graph_file": f"{os.path.basename(os.path.normpath(args.out))}/graphs/{gid}.json", "source": "sample",
+                "id": gid, "dimension": 1, "p": p, "L": Ls, "L_label": ",".join(map(str, Ls)), "N": 1,
+                "level_structure": "none", "polarization": "principal", "mu": None, **stats,
+                "graph_file": f"{os.path.basename(os.path.normpath(args.out))}/graphs/{fname}", "source": "sample",
             })
             print(gid, stats["num_vertices"], stats["lambda2"])
     index = {
-        "schema_version": 1,
+        "schema_version": 2,
         "generated": datetime.date.today().isoformat(),
-        "description": "SAMPLE data from scripts/make_sample_data.py (dimension 1, ell in {2,3}, no level structure).",
+        "description": "SAMPLE data from scripts/make_sample_data.py (elliptic curves, L ⊆ {2,3}, no level structure).",
         "entries": entries,
     }
     with open(os.path.join(args.out, "index.json"), "w") as fh:

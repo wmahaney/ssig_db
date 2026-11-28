@@ -61,10 +61,25 @@ export function drawGraph(container, graph, { maxVertices = 400 } = {}) {
   const sy = (y) => pad + ((y - y0) / (y1 - y0 || 1)) * (H - 2 * pad);
   const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "graph-svg", role: "img",
                           "aria-label": `Drawing of a graph with ${n} vertices` });
+  // With per-degree adjacency, draw one line per degree present, offset
+  // sideways so parallel edges of different degrees stay visible.
+  const byEll = graph.matrixByEll && Object.keys(graph.matrixByEll).length > 1 ? graph.matrixByEll : null;
+  const ells = byEll ? Object.keys(byEll).sort((a, b) => a - b) : [];
   for (const [i, j] of edges) {
-    const m = Math.max(adj[i][j], adj[j][i]);
-    svg.append(el("line", { x1: sx(pos[i][0]), y1: sy(pos[i][1]), x2: sx(pos[j][0]), y2: sy(pos[j][1]),
-                            class: "edge", "stroke-width": 1 + 0.8 * (m - 1) }));
+    const [x1, y1, x2, y2] = [sx(pos[i][0]), sy(pos[i][1]), sx(pos[j][0]), sy(pos[j][1])];
+    if (!byEll) {
+      const m = Math.max(adj[i][j], adj[j][i]);
+      svg.append(el("line", { x1, y1, x2, y2, class: "edge", "stroke-width": 1 + 0.8 * (m - 1) }));
+      continue;
+    }
+    const present = ells.filter((l) => byEll[l][i][j] || byEll[l][j][i]);
+    const len = Math.hypot(x2 - x1, y2 - y1) || 1, nx = -(y2 - y1) / len, ny = (x2 - x1) / len;
+    present.forEach((l, k) => {
+      const off = (k - (present.length - 1) / 2) * 2.2;
+      const m = Math.max(byEll[l][i][j], byEll[l][j][i]);
+      svg.append(el("line", { x1: x1 + nx * off, y1: y1 + ny * off, x2: x2 + nx * off, y2: y2 + ny * off,
+        class: `edge edge-c${ells.indexOf(l) % 6}`, "stroke-width": 1 + 0.8 * (m - 1) }));
+    });
   }
   const r = n > 60 ? 3 : 5;
   pos.forEach(([x, y], i) => {
@@ -75,10 +90,24 @@ export function drawGraph(container, graph, { maxVertices = 400 } = {}) {
     svg.append(c);
   });
   container.append(svg);
+  if (byEll) {
+    const legend = document.createElement("div");
+    legend.className = "legend";
+    for (const l of ells) {
+      const s = document.createElement("span");
+      s.innerHTML = `<i class="sw edge-c${ells.indexOf(l) % 6}"></i>ℓ = ${l}`;
+      legend.append(s);
+    }
+    container.append(legend);
+  }
 }
 
-// spectrum: array of [re, im]; degree d; bound = 2*sqrt(ell) (dimension 1).
-export function drawSpectrum(container, spectrum, degree, bound) {
+// spectrum: array of [re, im]; degree d.
+// heckeBound = Σ_{ℓ∈L} 2√ℓ (Deligne/Ramanujan–Petersson bound for the Hecke
+// operator; shaded band). ramBound = 2√(d−1) (graph Ramanujan bound; ticks).
+// They coincide when |L| = 1.
+export function drawSpectrum(container, spectrum, degree, heckeBound, ramBound) {
+  const bound = heckeBound;
   container.replaceChildren();
   if (!spectrum?.length) { container.textContent = "No spectrum stored for this graph."; return; }
   const W = 360, H = 200, pad = 26;
@@ -94,7 +123,15 @@ export function drawSpectrum(container, spectrum, degree, bound) {
     svg.append(el("rect", { x: sx(-bound), y: cy - 14, width: sx(bound) - sx(-bound), height: 28, class: "ram-band" }));
     for (const b of [-bound, bound]) {
       const t = el("text", { x: sx(b), y: cy + 30, class: "tick", "text-anchor": "middle" });
-      t.textContent = `${b < 0 ? "−" : ""}2√ℓ`;
+      t.textContent = `${b < 0 ? "−" : ""}${ramBound != null && Math.abs(ramBound - bound) > 1e-6 ? "Σ2√ℓ" : "2√ℓ"}`;
+      svg.append(t);
+    }
+  }
+  if (ramBound != null && (bound == null || Math.abs(ramBound - bound) > 1e-6)) {
+    for (const b of [-ramBound, ramBound]) {
+      svg.append(el("line", { x1: sx(b), x2: sx(b), y1: cy - 18, y2: cy + 18, class: "ram-tick" }));
+      const t = el("text", { x: sx(b), y: cy + 44, class: "tick", "text-anchor": "middle" });
+      t.textContent = `${b < 0 ? "−" : ""}2√(d−1)`;
       svg.append(t);
     }
   }
