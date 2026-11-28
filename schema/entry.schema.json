@@ -207,14 +207,20 @@
       "maximum": 11
     },
     "charpoly_factor_degrees": {
-      "type": "array",
+      "type": [
+        "array",
+        "null"
+      ],
       "items": {
         "type": "integer",
         "minimum": 1
       }
     },
     "graph_file": {
-      "type": "string"
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "hecke_bound": {
       "type": "number"

@@ -1,4 +1,5 @@
 python-flint>=0.6
 numpy>=1.24
+scipy>=1.10
 pytest
 jsonschema
