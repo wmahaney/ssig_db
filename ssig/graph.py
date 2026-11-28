@@ -13,6 +13,14 @@ the same spectrum, and every eigenvalue other than :math:`\ell+1` satisfies the
 Ramanujan bound :math:`|\lambda| \le 2\sqrt{\ell}` (Pizer 1990, via Eichler's
 correspondence with weight-2 cusp forms on :math:`\Gamma_0(p)` and Deligne's
 proof of the Ramanujan-Petersson conjecture).
+
+For a set :math:`L` of primes the :math:`L`-isogeny graph has adjacency
+:math:`A_L = \sum_{\ell\in L} A_\ell`, of degree :math:`d = \sum (\ell+1)`. The
+:math:`A_\ell = B(\ell)` commute and are simultaneously diagonalised by the
+Hecke eigenforms, so every nontrivial eigenvalue of :math:`A_L` is
+:math:`\sum_\ell a_\ell(f)` and satisfies :math:`|\lambda| \le \sum 2\sqrt{\ell}`
+("Hecke bound"). This is weaker than the graph Ramanujan bound
+:math:`2\sqrt{d-1}` when :math:`|L| \ge 2`, so such graphs need not be Ramanujan.
 """
 from __future__ import annotations
 
@@ -29,19 +37,36 @@ from .supersingular import NeighborFinder, supersingular_js
 
 @dataclass
 class IsogenyGraph:
+    r"""The :math:`L`-isogeny graph: union over :math:`\ell \in L` of the :math:`\ell`-isogeny graphs."""
     p: int
-    ell: int
+    L: tuple  # sorted tuple of distinct primes != p
     vertices: list  # list of (a, b)
-    adjacency: list  # adjacency[i] = sorted list of out-neighbours, with repetition
+    adjacency_by_ell: dict  # ell -> list of sorted out-neighbour lists (with repetition)
     weights: list  # w_j = |Aut(E_j)|/2
     dimension: int = 1
-    level: int = 1
+    N: int = 1
     level_structure: str = "none"
+    polarization: str = "principal"
+    mu: str | None = None
+    rm_disc: int | None = None
+    mu_norm: int | None = None
     extra: dict = field(default_factory=dict)
 
     @property
     def n(self) -> int:
         return len(self.vertices)
+
+    @property
+    def degree(self) -> int:
+        return sum(ell + 1 for ell in self.L)
+
+    @property
+    def adjacency(self) -> list:
+        rows = [[] for _ in range(self.n)]
+        for ell in self.L:
+            for i, r in enumerate(self.adjacency_by_ell[ell]):
+                rows[i].extend(r)
+        return [sorted(r) for r in rows]
 
     def matrix(self) -> np.ndarray:
         A = np.zeros((self.n, self.n), dtype=np.int64)
@@ -65,12 +90,11 @@ def aut_weight(p: int, ab: tuple[int, int]) -> int:
     return 1
 
 
-def build_graph(p: int, ell: int, vertices=None) -> IsogenyGraph:
+def ell_adjacency(p: int, ell: int, js: list) -> list:
+    """Out-neighbour lists of the ell-isogeny graph on the vertex list js."""
     if ell == p:
         raise ValueError("ell must differ from p")
-    js = vertices if vertices is not None else supersingular_js(p)
-    keys = [encode(j) for j in js]
-    index = {k: i for i, k in enumerate(keys)}
+    index = {encode(j): i for i, j in enumerate(js)}
     nf = NeighborFinder(p, ell)
     adj = []
     for j in js:
@@ -78,8 +102,24 @@ def build_graph(p: int, ell: int, vertices=None) -> IsogenyGraph:
         for r, m in nf(j):
             row.extend([index[encode(r)]] * m)
         adj.append(sorted(row))
+    return adj
+
+
+def build_graph(p: int, L, vertices=None, cache: dict | None = None) -> IsogenyGraph:
+    """Build G(p, L). ``L`` is an int or an iterable of primes. ``cache`` maps ell -> adjacency."""
+    L = tuple(sorted({L} if isinstance(L, int) else set(L)))
+    js = vertices if vertices is not None else supersingular_js(p)
+    keys = [encode(j) for j in js]
+    by_ell = {}
+    for ell in L:
+        if cache is not None and ell in cache:
+            by_ell[ell] = cache[ell]
+        else:
+            by_ell[ell] = ell_adjacency(p, ell, js)
+            if cache is not None:
+                cache[ell] = by_ell[ell]
     w = [aut_weight(p, k) for k in keys]
-    return IsogenyGraph(p=p, ell=ell, vertices=keys, adjacency=adj, weights=w)
+    return IsogenyGraph(p=p, L=L, vertices=keys, adjacency_by_ell=by_ell, weights=w)
 
 
 # ---------------------------------------------------------------------------
@@ -140,7 +180,7 @@ def spectrum(G: IsogenyGraph) -> np.ndarray:
     # self-adjointness check: w_{j'} A_{jj'} = w_j A_{j'j}
     WA = A * w[None, :]
     if not np.array_equal(WA, WA.T):
-        raise AssertionError(f"Brandt self-adjointness failed for p={G.p}, ell={G.ell}")
+        raise AssertionError(f"Brandt self-adjointness failed for p={G.p}, L={G.L}")
     S = A * np.sqrt(w[None, :] / w[:, None])
     return np.sort(np.linalg.eigvalsh((S + S.T) / 2))[::-1]
 
@@ -156,16 +196,17 @@ def charpoly_factorization(G: IsogenyGraph):
 
 
 def invariants(G: IsogenyGraph, charpoly: bool = True) -> dict:
-    p, ell, n = G.p, G.ell, G.n
-    d = ell + 1
+    p, n = G.p, G.n
+    d = G.degree
     nb = _undirected_neighbours(G)
     ev = spectrum(G)
-    # remove one copy of the trivial eigenvalue ell+1 (graph is connected)
+    # remove one copy of the trivial eigenvalue d (graph is connected)
     k = int(np.argmin(np.abs(ev - d)))
     if abs(ev[k] - d) > 1e-6:
-        raise AssertionError("trivial eigenvalue ell+1 missing")
+        raise AssertionError("trivial eigenvalue missing")
     nontriv = np.delete(ev, k)
-    bound = 2 * sqrt(ell)
+    bound = 2 * sqrt(d - 1)  # Ramanujan bound for a d-regular graph
+    hecke = sum(2 * sqrt(ell) for ell in G.L)  # Deligne bound for sum of T_ell
     if len(nontriv):
         lam_abs = float(np.max(np.abs(nontriv)))
         lam_second = float(np.max(nontriv))
@@ -203,7 +244,9 @@ def invariants(G: IsogenyGraph, charpoly: bool = True) -> dict:
         "spectral_gap": _r(d - lam_abs) if lam_abs is not None else None,
         "one_sided_gap": _r(d - lam_second) if lam_second is not None else None,
         "ramanujan_bound": _r(bound),
+        "hecke_bound": _r(hecke),
         "is_ramanujan": bool(lam_abs is None or lam_abs <= bound + 1e-9),
+        "within_hecke_bound": bool(lam_abs is None or lam_abs <= hecke + 1e-9),
         "p_mod_12": p % 12,
     }
     extra = {"eigenvalues": [_r(float(x)) for x in ev]}

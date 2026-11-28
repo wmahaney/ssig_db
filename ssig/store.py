@@ -1,7 +1,7 @@
 """On-disk layout.
 
 data/index.json                      metadata for every graph (small, web-facing)
-data/graphs/d{g}/N{L}/p{p}/l{ell}.json  one full graph per file
+data/graphs/d{g}/N{N}/p{p}/L{l1-l2-...}.json  one full graph per file
 
 See docs/SCHEMA.md for field definitions.
 """
@@ -17,35 +17,42 @@ from .field import modulus_coeffs, modulus_string
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def graph_id(dimension: int, level: int, p: int, ell: int) -> str:
-    return f"d{dimension}.N{level}.p{p}.l{ell}"
+def L_label(L) -> str:
+    return "-".join(str(x) for x in sorted(L))
 
 
-def graph_path(dimension: int, level: int, p: int, ell: int) -> str:
-    return f"data/graphs/d{dimension}/N{level}/p{p}/l{ell}.json"
+def graph_id(dimension: int, N: int, p: int, L) -> str:
+    return f"d{dimension}.N{N}.p{p}.L{L_label(L)}"
+
+
+def graph_path(dimension: int, N: int, p: int, L) -> str:
+    return f"data/graphs/d{dimension}/N{N}/p{p}/L{L_label(L)}.json"
+
+
+def _params(G) -> dict:
+    return {
+        "dimension": G.dimension,
+        "p": G.p,
+        "L": list(G.L),
+        "L_label": ",".join(str(x) for x in G.L),
+        "num_degrees": len(G.L),
+        "N": G.N,
+        "level_structure": G.level_structure,
+        "polarization": G.polarization,
+        "mu": G.mu,
+        "rm_disc": G.rm_disc,
+        "mu_norm": G.mu_norm,
+    }
 
 
 def make_records(G, inv: dict, extra: dict, charpoly_max_vertices: int):
-    gid = graph_id(G.dimension, G.level, G.p, G.ell)
-    path = graph_path(G.dimension, G.level, G.p, G.ell)
-    entry = {
-        "id": gid,
-        "dimension": G.dimension,
-        "p": G.p,
-        "ell": G.ell,
-        "L": G.level,
-        "level_structure": G.level_structure,
-        **inv,
-        "graph_file": path,
-    }
+    gid = graph_id(G.dimension, G.N, G.p, G.L)
+    path = graph_path(G.dimension, G.N, G.p, G.L)
+    entry = {"id": gid, **_params(G), **inv, "graph_file": path}
     full = {
         "schema_version": SCHEMA_VERSION,
         "id": gid,
-        "dimension": G.dimension,
-        "p": G.p,
-        "ell": G.ell,
-        "L": G.level,
-        "level_structure": G.level_structure,
+        **_params(G),
         "field": {
             "p": G.p,
             "degree": 2,
@@ -57,6 +64,7 @@ def make_records(G, inv: dict, extra: dict, charpoly_max_vertices: int):
         "vertices": [list(v) for v in G.vertices],
         "weights": G.weights,
         "adjacency": G.adjacency,
+        "adjacency_by_ell": {str(ell): G.adjacency_by_ell[ell] for ell in G.L},
         "eigenvalues": extra["eigenvalues"],
         "charpoly_factors": None,
     }
@@ -69,7 +77,7 @@ def make_records(G, inv: dict, extra: dict, charpoly_max_vertices: int):
 
 
 def write_graph(full: dict, root: str = ROOT) -> None:
-    path = os.path.join(root, graph_path(full["dimension"], full["L"], full["p"], full["ell"]))
+    path = os.path.join(root, graph_path(full["dimension"], full["N"], full["p"], full["L"]))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w") as f:
         json.dump(full, f, separators=(",", ":"))
@@ -84,7 +92,7 @@ def load_index(root: str = ROOT) -> dict:
 
 
 def save_index(entries: list[dict], root: str = ROOT) -> None:
-    entries = sorted(entries, key=lambda e: (e["dimension"], e["L"], e["p"], e["ell"]))
+    entries = sorted(entries, key=lambda e: (e["dimension"], e["N"], e["p"], len(e["L"]), e["L"]))
     doc = {
         "schema_version": SCHEMA_VERSION,
         "generated": _dt.datetime.now(_dt.timezone.utc).replace(microsecond=0).isoformat(),

@@ -1,12 +1,19 @@
 #!/usr/bin/env python3
-"""Generate supersingular ell-isogeny graphs and (re)build data/index.json.
+"""Generate supersingular L-isogeny graphs and (re)build data/index.json.
 
-Example:
-    python scripts/generate.py --pmax 2000 --ells 2,3,5,7,11,13 --jobs 4
+Example (the shipped data set):
+    python scripts/generate.py --pmax 2000 --ells 2,3,5,7,11,13 \
+        --combos-from 2,3,5,7 --combos-pmax 1000 --jobs 4
+
+--ells          single degrees: L = {ell} for each ell listed
+--combos-from   additionally every subset L of these primes with |L| >= 2,
+                for p <= --combos-pmax
+--sets          extra explicit sets, e.g. "2,3;3,5;2,3,5"
 """
 from __future__ import annotations
 
 import argparse
+import itertools
 import os
 import sys
 import time
@@ -26,13 +33,14 @@ def primes_in(lo: int, hi: int) -> list[int]:
 
 
 def work(args):
-    p, ells, cp_max = args
+    p, sets, cp_max = args
     js = supersingular_js(p)
+    cache: dict = {}
     out = []
-    for ell in ells:
-        if ell == p:
+    for L in sets:
+        if p in L:
             continue
-        G = build_graph(p, ell, vertices=js)
+        G = build_graph(p, L, vertices=js, cache=cache)
         inv, extra = invariants(G, charpoly=True)
         entry, full = make_records(G, inv, extra, cp_max)
         write_graph(full)
@@ -40,26 +48,41 @@ def work(args):
     return out
 
 
+def parse_sets(s: str) -> list[tuple]:
+    return [tuple(sorted({int(x) for x in part.split(",")})) for part in s.split(";") if part.strip()]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--pmin", type=int, default=2)
     ap.add_argument("--pmax", type=int, required=True)
     ap.add_argument("--ells", default="2,3,5,7,11,13")
+    ap.add_argument("--combos-from", default="")
+    ap.add_argument("--combos-pmax", type=int, default=1000)
+    ap.add_argument("--sets", default="")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     ap.add_argument("--charpoly-max-vertices", type=int, default=60,
                     help="store the exact charpoly factorisation only up to this many vertices")
     a = ap.parse_args()
-    ells = [int(x) for x in a.ells.split(",")]
-    ps = primes_in(a.pmin, a.pmax)
+    singles = [(int(x),) for x in a.ells.split(",") if x]
+    combos = []
+    if a.combos_from:
+        base = sorted({int(x) for x in a.combos_from.split(",")})
+        combos = [c for k in range(2, len(base) + 1) for c in itertools.combinations(base, k)]
+    explicit = parse_sets(a.sets)
+    tasks = []
+    for p in primes_in(a.pmin, a.pmax):
+        sets = singles + explicit + (combos if p <= a.combos_pmax else [])
+        tasks.append((p, list(dict.fromkeys(sets)), a.charpoly_max_vertices))
     idx = load_index()
-    by_id = {e["id"]: e for e in idx["entries"]}
+    by_id = {e["id"]: e for e in idx["entries"] if "L_label" in e}  # drop schema-1 entries
     t0 = time.time()
     with ProcessPoolExecutor(a.jobs) as ex:
-        for entries in ex.map(work, [(p, ells, a.charpoly_max_vertices) for p in ps], chunksize=1):
+        for entries in ex.map(work, tasks, chunksize=1):
             for e in entries:
                 by_id[e["id"]] = e
     save_index(list(by_id.values()))
-    print(f"{len(ps)} primes, {len(by_id)} index entries, {time.time() - t0:.1f}s")
+    print(f"{len(tasks)} primes, {len(by_id)} index entries, {time.time() - t0:.1f}s")
 
 
 if __name__ == "__main__":

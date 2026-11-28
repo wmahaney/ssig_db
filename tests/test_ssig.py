@@ -108,6 +108,19 @@ def test_hecke_eigenvalues(p, ell, ap):
     assert sorted(round(x) for x in ex["eigenvalues"]) == sorted(ap + [ell + 1])
 
 
+@pytest.mark.parametrize("p,L,ap", [
+    # A_L = sum of commuting Brandt matrices; eigenvalue on f is sum a_ell(f)
+    (11, (2, 3), [-3]), (11, (2, 3, 5), [-2]),
+    (37, (2, 3), [-5, 1]), (37, (3, 5), [-5, 1]),
+])
+def test_multi_degree_eigenvalues(p, L, ap):
+    G = build_graph(p, L)
+    assert G.degree == sum(l + 1 for l in L)
+    assert all(len(r) == G.degree for r in G.adjacency)
+    _, ex = invariants(G)
+    assert sorted(round(x) for x in ex["eigenvalues"]) == sorted(ap + [G.degree])
+
+
 def test_index_matches_schema():
     import json, os
     jsonschema = pytest.importorskip("jsonschema")
@@ -117,9 +130,11 @@ def test_index_matches_schema():
         pytest.skip("no data generated")
     schema = json.load(open(os.path.join(root, "schema", "entry.schema.json")))
     doc = json.load(open(idx))
-    assert doc["schema_version"] == 1 and doc["count"] == len(doc["entries"])
+    assert doc["schema_version"] == 2 and doc["count"] == len(doc["entries"])
     v = jsonschema.Draft202012Validator(schema)
     for e in doc["entries"]:
         v.validate(e)
         assert os.path.exists(os.path.join(root, e["graph_file"]))
-        assert e["is_ramanujan"]
+        assert e["within_hecke_bound"]
+        if e["num_degrees"] == 1:
+            assert e["is_ramanujan"]

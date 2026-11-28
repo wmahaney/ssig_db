@@ -1,16 +1,22 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/wmahaney/ssig_db/schema/entry.schema.json",
-  "title": "ssig_db index entry (schema_version 1)",
+  "title": "ssig_db index entry (schema_version 2)",
   "description": "One record of data/index.json. See docs/SCHEMA.md for definitions.",
   "type": "object",
   "required": [
     "id",
     "dimension",
     "p",
-    "ell",
     "L",
+    "L_label",
+    "num_degrees",
+    "N",
     "level_structure",
+    "polarization",
+    "mu",
+    "rm_disc",
+    "mu_norm",
     "num_vertices",
     "num_edges",
     "num_directed_edges",
@@ -34,12 +40,14 @@
     "is_ramanujan",
     "p_mod_12",
     "charpoly_factor_degrees",
-    "graph_file"
+    "graph_file",
+    "hecke_bound",
+    "within_hecke_bound"
   ],
   "properties": {
     "id": {
       "type": "string",
-      "pattern": "^d\\d+\\.N\\d+\\.p\\d+\\.l\\d+$"
+      "pattern": "^d\\d+\\.N\\d+\\.p\\d+\\.L\\d+(-\\d+)*$"
     },
     "dimension": {
       "type": "integer",
@@ -49,11 +57,23 @@
       "type": "integer",
       "minimum": 2
     },
-    "ell": {
-      "type": "integer",
-      "minimum": 2
-    },
     "L": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 2
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "L_label": {
+      "type": "string"
+    },
+    "num_degrees": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "N": {
       "type": "integer",
       "minimum": 1
     },
@@ -62,7 +82,29 @@
         "none",
         "Gamma0",
         "Gamma1",
-        "full"
+        "full",
+        "H"
+      ]
+    },
+    "polarization": {
+      "type": "string"
+    },
+    "mu": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "rm_disc": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "mu_norm": {
+      "type": [
+        "integer",
+        "null"
       ]
     },
     "num_vertices": {
@@ -173,6 +215,12 @@
     },
     "graph_file": {
       "type": "string"
+    },
+    "hecke_bound": {
+      "type": "number"
+    },
+    "within_hecke_bound": {
+      "type": "boolean"
     }
   },
   "additionalProperties": true

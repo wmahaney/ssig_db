@@ -22,6 +22,16 @@ values of L-series*, 1987, §§1–2]. With w_j = #Aut(E_j)/2 one has
 w_{j'}A_{jj'} = w_j A_{j'j} [Gross 1987, §1], so A is self-adjoint for the
 inner product with weights 1/w_j, and its spectrum is real.
 
+### Several degrees at once
+
+For a set L of primes, G(p, L) has adjacency A_L = Σ_{ℓ∈L} A_ℓ and degree
+d = Σ_{ℓ∈L}(ℓ+1). The Brandt matrices B(ℓ) commute and are simultaneously
+diagonalised by the Hecke eigenforms f ∈ S₂(Γ₀(p)), so the nontrivial eigenvalues
+of A_L are Σ_{ℓ∈L} a_ℓ(f), bounded by Σ 2√ℓ (`hecke_bound`). For |L| ≥ 2 that is
+larger than the graph Ramanujan bound 2√(d−1) (e.g. L = {2,3}: 6.29 vs 4.90), so
+G(p, L) need not be Ramanujan. In the current data only 43–53 of the ~165
+graphs for each such L are Ramanujan.
+
 ### Spectrum
 
 ℓ+1 is an eigenvalue with multiplicity 1 because G(p, ℓ) is connected [Mestre,
@@ -65,6 +75,7 @@ of the Galois orbits of newforms of level p (`charpoly_factor_degrees`).
   between supersingular elliptic curves over F_p*, DCC 2016, §2].
 * Self-adjointness w_{j'}A_{jj'} = w_j A_{j'j} holds exactly (checked on every graph).
 * Ramanujan bound and trace(A) = Σ eigenvalues on every tested graph.
+* Multi-degree: for p = 11, 37 and L = {2,3}, {3,5}, {2,3,5}, the eigenvalues of A_L are Σ a_ℓ(f).
 * Hecke eigenvalues: for p = 11, 37 the nontrivial eigenvalues equal a_ℓ of the
   elliptic curves 11a, 37a, 37b [Cremona, *Algorithms for modular elliptic curves*, tables].
 

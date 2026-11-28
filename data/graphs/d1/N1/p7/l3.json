@@ -1,1 +1,0 @@
-{"schema_version":1,"id":"d1.N1.p7.l3","dimension":1,"p":7,"ell":3,"L":1,"level_structure":"none","field":{"p":7,"degree":2,"generator":"t","modulus":[1,0,1],"modulus_str":"t^2 + 1"},"vertex_encoding":"j = a + b*t, stored as [a, b]","vertices":[[6,0]],"weights":[2],"adjacency":[[0,0,0,0]],"eigenvalues":[4.0],"charpoly_factors":[{"coeffs":["-4","1"],"multiplicity":1}]}
