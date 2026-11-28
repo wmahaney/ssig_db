@@ -1,0 +1,179 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/wmahaney/ssig_db/schema/entry.schema.json",
+  "title": "ssig_db index entry (schema_version 1)",
+  "description": "One record of data/index.json. See docs/SCHEMA.md for definitions.",
+  "type": "object",
+  "required": [
+    "id",
+    "dimension",
+    "p",
+    "ell",
+    "L",
+    "level_structure",
+    "num_vertices",
+    "num_edges",
+    "num_directed_edges",
+    "degree",
+    "num_loops",
+    "num_loop_vertices",
+    "num_multi_edges",
+    "is_simple",
+    "num_fp_vertices",
+    "has_j0",
+    "has_j1728",
+    "mass",
+    "diameter",
+    "girth",
+    "lambda2",
+    "lambda_second",
+    "lambda_min",
+    "spectral_gap",
+    "one_sided_gap",
+    "ramanujan_bound",
+    "is_ramanujan",
+    "p_mod_12",
+    "charpoly_factor_degrees",
+    "graph_file"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^d\\d+\\.N\\d+\\.p\\d+\\.l\\d+$"
+    },
+    "dimension": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "p": {
+      "type": "integer",
+      "minimum": 2
+    },
+    "ell": {
+      "type": "integer",
+      "minimum": 2
+    },
+    "L": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "level_structure": {
+      "enum": [
+        "none",
+        "Gamma0",
+        "Gamma1",
+        "full"
+      ]
+    },
+    "num_vertices": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "num_edges": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "num_directed_edges": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "degree": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "num_loops": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "num_loop_vertices": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "num_multi_edges": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "is_simple": {
+      "type": "boolean"
+    },
+    "num_fp_vertices": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "has_j0": {
+      "type": "boolean"
+    },
+    "has_j1728": {
+      "type": "boolean"
+    },
+    "mass": {
+      "type": "number"
+    },
+    "diameter": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "girth": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 3
+    },
+    "lambda2": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "lambda_second": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "lambda_min": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "spectral_gap": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "one_sided_gap": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "ramanujan_bound": {
+      "type": "number"
+    },
+    "is_ramanujan": {
+      "type": "boolean"
+    },
+    "p_mod_12": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 11
+    },
+    "charpoly_factor_degrees": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 1
+      }
+    },
+    "graph_file": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": true
+}
