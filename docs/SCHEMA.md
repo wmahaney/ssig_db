@@ -153,6 +153,7 @@ This part is a proposal; nothing is generated yet.
 
    ```json
    {"A": "E^2",
+    "label": "v3",                           // optional canonical display name
     "kind": "jacobian",                      // or "product" (decomposable)
     "hermitian": [["1","0"],["0","1"]],      // H in M_g(O), entries in a fixed Z-basis of O
     "type": [1, 1],                          // polarization type (d_1,...,d_g)
