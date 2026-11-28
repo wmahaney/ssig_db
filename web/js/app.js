@@ -1,6 +1,7 @@
 import { loadIndex, loadGraph, graphUrl, DIMENSION_NAMES } from "./data.js";
 import { buildPredicate, sortEntries, stateToQuery, queryToState, toCSV, SET_MODES } from "./filters.js";
-import { drawGraph, drawSpectrum } from "./graphview.js";
+import { drawGraph, drawSpectrum, lineChart } from "./graphview.js";
+import { ballGrowth, walkSimulation, mixingTime, cheegerLowerBound } from "./expansion.js";
 
 const params = new URLSearchParams(location.search);
 // Real data lives at <repo>/data/index.json; until it exists, fall back to the
@@ -217,6 +218,7 @@ function update(resetPage = true) {
   if (resetPage) page = 0;
   lastRows = currentResults();
   renderTable(lastRows);
+  $("#random").disabled = !lastRows.length;
   const qs = stateToQuery(state);
   const keep = params.get("index") ? `index=${encodeURIComponent(params.get("index"))}` : "";
   history.replaceState(null, "", "?" + [keep, qs].filter(Boolean).join("&") + location.hash);
@@ -224,6 +226,7 @@ function update(resetPage = true) {
 
 // ---------- detail panel ----------
 async function openDetail(e) {
+  stopSim();
   selectedId = e.id;
   for (const tr of document.querySelectorAll("#results tbody tr")) tr.classList.remove("selected");
   const panel = $("#detail");
@@ -234,10 +237,12 @@ async function openDetail(e) {
     [h("dt", { title: f.title }, f.label), h("dd", {}, fmtValue(f, e[f.key]))]));
   const graphBox = h("div", { class: "viz" }, "Loading graph…");
   const specBox = h("div", { class: "viz" });
+  const simBox = h("div", { class: "sim" });
   const links = h("p", { class: "links" });
   $("#detail-body").replaceChildren(
-    h("h3", {}, "Spectrum"), specBox,
     h("h3", {}, "Graph"), graphBox, links,
+    h("h3", {}, "Local expansion"), simBox,
+    h("h3", {}, "Spectrum"), specBox,
     h("h3", {}, "Metadata"), dl);
   location.hash = encodeURIComponent(e.id);
   try {
@@ -246,7 +251,10 @@ async function openDetail(e) {
     if (!g) { graphBox.textContent = "No graph file for this entry."; return; }
     const hecke = e.hecke_bound ?? (e.dimension === 1 && e.L ? e.L.reduce((s, l) => s + 2 * Math.sqrt(l), 0) : null);
     drawSpectrum(specBox, g.spectrum, e.degree, hecke, e.ramanujan_bound);
-    drawGraph(graphBox, g);
+    stopSim();
+    const view = drawGraph(graphBox, g, { onVertexClick: (i) => sim?.setStart(i) });
+    sim = view && g.matrix ? setupSimulation(simBox, view, g, e) : null;
+    if (!sim) simBox.textContent = "Needs the graph's adjacency to simulate.";
     if (g.fieldLabel) links.append(h("span", {}, g.fieldLabel), " · ");
     links.append(h("a", { href: graphUrl(INDEX_URL, e), download: `${e.id}.json` }, "Download graph JSON"));
   } catch (err) {
@@ -258,7 +266,98 @@ function titleFor(e) {
   const L = e.L ? (e.L.length === 1 ? `ℓ = ${e.L[0]}` : `L = {${e.L.join(", ")}}`) : "";
   return `g = ${e.dimension}, p = ${e.p}, ${L}${lvl}`;
 }
+// ---------- local expansion simulation ----------
+let sim = null;
+function stopSim() { sim?.stop(); }
+
+function setupSimulation(box, view, g, e) {
+  const A = g.matrix, n = A.length;
+  const d = A[0].reduce((s, x) => s + x, 0);
+  const spec = (g.spectrum ?? []).map(([re]) => re).sort((x, y) => y - x);
+  const lambda2 = e.lambda2 ?? (spec.length > 1 ? Math.max(...spec.slice(1).map(Math.abs)) : null);
+  const lambdaSecond = e.lambda_second ?? (spec.length > 1 ? spec[1] : null);
+  const cheeger = cheegerLowerBound(d, lambdaSecond);
+  let mode = "walk", start = Math.floor(Math.random() * n), step = 0, timer = null, data = null;
+
+  const label = (i) => g.vertexLabels?.[i] ?? String(i);
+  const modeBtns = ["walk", "bfs"].map((m) => h("button", { type: "button", class: "seg", "aria-pressed": String(m === mode),
+    onclick: () => { mode = m; modeBtns.forEach((b, k) => b.setAttribute("aria-pressed", String(["walk", "bfs"][k] === m))); reset(); } },
+    m === "walk" ? "Random walk" : "BFS balls"));
+  const startLabel = h("span", { class: "mono" });
+  const playBtn = h("button", { type: "button", onclick: () => (timer ? pause() : play()) }, "▶ Play");
+  const stepBtn = h("button", { type: "button", onclick: () => { pause(); advance(); } }, "Step");
+  const resetBtn = h("button", { type: "button", onclick: () => { pause(); step = 0; render(); } }, "Reset");
+  const randBtn = h("button", { type: "button", class: "link", onclick: () => setStart(Math.floor(Math.random() * n)) }, "random start");
+  const status = h("p", { class: "sim-status", "aria-live": "polite" });
+  const chart = h("div", { class: "viz" });
+  const note = h("p", { class: "sim-note" });
+  box.replaceChildren(
+    h("div", { class: "seg-row" }, modeBtns),
+    h("p", { class: "sim-start" }, "Start at j = ", startLabel, " · ", randBtn, " · or click a vertex"),
+    h("div", { class: "sim-controls" }, playBtn, stepBtn, resetBtn),
+    status, chart, note);
+
+  function compute() {
+    if (mode === "bfs") data = ballGrowth(A, start);
+    else {
+      // Run long enough for the spectral bound to fall to ~1e-6, capped.
+      const c = 0.5 * Math.sqrt(n);
+      const rate = lambda2 != null && lambda2 < d ? lambda2 / d : 0.9;
+      const T = Math.max(10, Math.min(150, Math.ceil(Math.log(1e-6 / c) / Math.log(rate))));
+      data = walkSimulation(A, start, T, lambda2);
+    }
+  }
+  const maxStep = () => (mode === "bfs" ? data.rows.length - 1 : data.tv.length - 1);
+
+  function render() {
+    startLabel.textContent = label(start);
+    if (mode === "bfs") {
+      const row = data.rows[step];
+      view.shade(data.dist.map((x) => (x <= step ? 1 - (0.6 * x) / (step + 1) : 0)), start);
+      const small = row.ball <= n / 2;
+      status.textContent = `r = ${step}: |B_r| = ${row.ball} of ${n}, next sphere ${row.sphere}, ` +
+        `e(B, Bᶜ)/|B| = ${row.expansion.toFixed(3)}` +
+        (cheeger != null && small ? ` (Cheeger lower bound ${cheeger.toFixed(3)})` : "");
+      lineChart(chart, [
+        { values: data.rows.map((r) => r.ball), label: "|B_r|", cls: "s0" },
+        { values: data.rows.map((r) => Math.min(r.treeBound, n * 10)), label: `${d}-regular tree`, cls: "s1", dashed: true },
+        { values: data.rows.map(() => n), label: `n = ${n}`, cls: "s2", dashed: true },
+      ], { xLabel: "radius r", logY: true, yMin: 1, marker: step });
+      const full = data.rows.length - 1;
+      note.textContent = `Balls follow the tree while the graph looks locally like a tree, then saturate at n. ` +
+        `The ball fills the whole graph at r = ${full} (eccentricity of this start vertex).`;
+    } else {
+      const p = data.dists[step], mx = Math.max(...p);
+      view.shade(p.map((x) => x / mx), start);
+      const mt = mixingTime(data.tv, 0.25), mb = data.bound ? mixingTime(data.bound, 0.25) : null;
+      status.textContent = `t = ${step}: ‖Pᵗ(x,·) − π‖_TV = ${data.tv[step].toExponential(2)}` +
+        (data.bound ? `, spectral bound ${data.bound[step].toExponential(2)}` : "");
+      lineChart(chart, [
+        { values: data.tv, label: "distance to stationary (TV)", cls: "s0" },
+        ...(data.bound ? [{ values: data.bound, label: "½√((1−π(x))/π(x)) (λ₂/d)ᵗ", cls: "s1", dashed: true }] : []),
+      ], { xLabel: "steps t", logY: true, marker: step });
+      note.textContent = `Mixing time to TV ≤ 1/4 from this vertex: ${mt ?? "> " + maxStep()} steps` +
+        (mb != null ? `; the spectral bound guarantees ≤ ${mb}.` : ".") +
+        (data.reversible ? "" : " (Walk is not reversible, so the bound is only indicative.)") +
+        " Vertex size and shade show the walk's probability mass.";
+    }
+    playBtn.textContent = timer ? "❚❚ Pause" : step >= maxStep() ? "↺ Replay" : "▶ Play";
+  }
+  function advance() { if (step < maxStep()) { step++; render(); } else pause(); }
+  function play() {
+    if (step >= maxStep()) step = 0;
+    timer = setInterval(advance, mode === "bfs" ? 700 : 250);
+    render();
+  }
+  function pause() { clearInterval(timer); timer = null; render(); }
+  function reset() { clearInterval(timer); timer = null; step = 0; compute(); render(); }
+  function setStart(i) { start = i; reset(); }
+  reset();
+  return { setStart, stop: () => { clearInterval(timer); timer = null; view.shade(null); } };
+}
+
 function closeDetail() {
+  stopSim();
   $("#detail").hidden = true;
   document.body.classList.remove("has-detail");
   selectedId = null;
@@ -297,6 +396,11 @@ async function main() {
     document.body.append(a); a.click(); a.remove();
   });
   $("#detail-close").addEventListener("click", closeDetail);
+  $("#random").addEventListener("click", () => {
+    if (!lastRows.length) return;
+    const e = lastRows[Math.floor(Math.random() * lastRows.length)];
+    openDetail(e);
+  });
   document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !$("#detail").hidden) closeDetail(); });
   update(false);
   const hashId = decodeURIComponent(location.hash.slice(1));

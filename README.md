@@ -7,6 +7,12 @@ A database of various types of supersingular isogeny graphs
 degrees, level N, level structure, polarization and μ, and by any stored invariant (spectral gap, λ₂, diameter, ...). Click a row to see
 the graph, its spectrum against the Ramanujan bound, and download the full graph.
 
+**Random graph** opens a uniformly random graph among those matching the current filters. Its
+**Local expansion** panel animates, from a chosen start vertex, either the random walk's
+distribution (with total-variation distance to stationarity against the spectral bound
+$\tfrac12\sqrt{(1-\pi(x))/\pi(x)}\,(\lambda_2/d)^t$) or growing BFS balls (with $|B_r|$ against the
+$d$-regular tree and edge expansion against the Cheeger bound $(d-\lambda_2)/2$).
+
 Run it locally from the repository root:
 
 ```sh
@@ -19,4 +25,4 @@ It reads `data/index.json` if present, otherwise the bundled sample in `web/samp
 filtered view can be shared as a link. The page needs no build step and can be hosted as-is on
 GitHub Pages or any static host. Data format: [docs/DATA_FORMAT.md](docs/DATA_FORMAT.md).
 
-Tests for the filtering logic: `node --test web/tests/filters.test.mjs`.
+Tests: `node --test web/tests/*.test.mjs`.

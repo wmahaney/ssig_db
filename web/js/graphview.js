@@ -47,12 +47,15 @@ export function layout(adj, iters = 400) {
   return { pos, edges };
 }
 
-export function drawGraph(container, graph, { maxVertices = 400 } = {}) {
+// Returns a handle for animating the drawing: shade(values, start) sets each
+// vertex's intensity in [0, 1] (null clears); onVertexClick(i) is called when
+// a vertex is clicked.
+export function drawGraph(container, graph, { maxVertices = 400, onVertexClick } = {}) {
   container.replaceChildren();
   const adj = graph.matrix;
-  if (!adj) { container.textContent = "No adjacency data in this graph file."; return; }
+  if (!adj) { container.textContent = "No adjacency data in this graph file."; return null; }
   const n = adj.length;
-  if (n > maxVertices) { container.textContent = `${n} vertices is too many to draw here.`; return; }
+  if (n > maxVertices) { container.textContent = `${n} vertices is too many to draw here.`; return null; }
   const { pos, edges } = layout(adj);
   const xs = pos.map((p) => p[0]), ys = pos.map((p) => p[1]);
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
@@ -82,9 +85,12 @@ export function drawGraph(container, graph, { maxVertices = 400 } = {}) {
     });
   }
   const r = n > 60 ? 3 : 5;
+  const circles = [];
   pos.forEach(([x, y], i) => {
     if (adj[i][i]) svg.append(el("circle", { cx: sx(x), cy: sy(y) - r - 3, r: r + 1, class: "loop" }));
     const c = el("circle", { cx: sx(x), cy: sy(y), r, class: "vertex" });
+    circles.push(c);
+    if (onVertexClick) { c.style.cursor = "pointer"; c.addEventListener("click", () => onVertexClick(i)); }
     const t = el("title"); t.textContent = `j = ${graph.vertexLabels?.[i] ?? i}` + (adj[i][i] ? ` (${adj[i][i]} loop${adj[i][i] > 1 ? "s" : ""})` : "");
     c.append(t);
     svg.append(c);
@@ -100,6 +106,61 @@ export function drawGraph(container, graph, { maxVertices = 400 } = {}) {
     }
     container.append(legend);
   }
+  const baseR = r;
+  return {
+    circles,
+    shade(values, start = null) {
+      circles.forEach((c, i) => {
+        const v = values?.[i];
+        c.classList.toggle("dim", values != null && !(v > 0));
+        c.classList.toggle("start", i === start);
+        c.setAttribute("fill-opacity", values == null || !(v > 0) ? "" : String(0.25 + 0.75 * Math.min(1, v)));
+        c.setAttribute("r", values == null ? baseR : baseR * (0.7 + 0.9 * Math.min(1, Math.sqrt(Math.max(0, v ?? 0)))));
+      });
+    },
+  };
+}
+
+// Minimal SVG line chart. series: [{ values: number[], label, cls, dashed }].
+// x runs over array indices. logY plots log10 (values ≤ 0 are skipped).
+export function lineChart(container, series, { xLabel = "", yLabel = "", logY = false, yMin = null, marker = null } = {}) {
+  container.replaceChildren();
+  const W = 360, H = 190, L = 40, R = 10, T = 10, B = 30;
+  const tf = (v) => (logY ? (v > 0 ? Math.log10(v) : null) : v);
+  const all = series.flatMap((s) => s.values.map(tf)).filter((v) => v != null && Number.isFinite(v));
+  const xMax = Math.max(1, ...series.map((s) => s.values.length - 1));
+  let y0 = yMin != null ? tf(yMin) : Math.min(...all), y1 = Math.max(...all);
+  if (y1 - y0 < 1e-9) { y1 += 1; y0 -= logY ? 1 : 0; }
+  const sx = (x) => L + (x / xMax) * (W - L - R);
+  const sy = (y) => T + (1 - (y - y0) / (y1 - y0)) * (H - T - B);
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart-svg", role: "img", "aria-label": yLabel });
+  svg.append(el("line", { x1: L, x2: W - R, y1: H - B, y2: H - B, class: "axis" }));
+  svg.append(el("line", { x1: L, x2: L, y1: T, y2: H - B, class: "axis" }));
+  const tick = (x, y, txt, anchor = "middle") => { const t = el("text", { x, y, class: "tick", "text-anchor": anchor }); t.textContent = txt; svg.append(t); };
+  const xStep = Math.max(1, Math.ceil(xMax / 8));
+  for (let x = 0; x <= xMax; x += xStep) tick(sx(x), H - B + 13, String(x));
+  const yTicks = logY
+    ? Array.from({ length: Math.floor(y1) - Math.ceil(y0) + 1 }, (_, k) => Math.ceil(y0) + k).filter((_, k, a) => a.length <= 6 || k % Math.ceil(a.length / 6) === 0)
+    : [y0, (y0 + y1) / 2, y1];
+  for (const y of yTicks) tick(L - 5, sy(y) + 3, logY ? `1e${y}` : String(+y.toFixed(2)), "end");
+  tick((L + W - R) / 2, H - 3, xLabel);
+  if (marker != null) svg.append(el("line", { x1: sx(marker), x2: sx(marker), y1: T, y2: H - B, class: "marker" }));
+  for (const s of series) {
+    const pts = s.values.map((v, x) => [x, tf(v)]).filter(([, y]) => y != null && Number.isFinite(y));
+    if (!pts.length) continue;
+    svg.append(el("polyline", { points: pts.map(([x, y]) => `${sx(x)},${sy(Math.max(y0, Math.min(y1, y)))}`).join(" "),
+      class: `series ${s.cls ?? ""}`, fill: "none", "stroke-dasharray": s.dashed ? "4 3" : "" }));
+  }
+  container.append(svg);
+  const legend = document.createElement("div");
+  legend.className = "legend";
+  for (const s of series) {
+    const sp = document.createElement("span");
+    sp.innerHTML = `<i class="sw ${s.cls ?? ""}${s.dashed ? " dashed" : ""}"></i>`;
+    sp.append(s.label);
+    legend.append(sp);
+  }
+  container.append(legend);
 }
 
 // spectrum: array of [re, im]; degree d.
