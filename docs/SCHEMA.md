@@ -140,14 +140,34 @@ This part is a proposal; nothing is generated yet.
    automorphism correspond to isometry classes of positive definite unimodular
    Hermitian lattices of rank g over a maximal order O of B_{p,∞}
    [Ibukiyama–Katsura–Oort 1986]. A vertex is therefore a pair (A, λ).
-2. **Polarization type.** `polarization` is `"principal"` or a type
-   `"(1,d_2,…,d_g)"` with d_i | d_{i+1}. Graph files for g ≥ 2 will record, for
-   each vertex, `underlying_class` (the isomorphism class of A, forgetting λ) and
-   `polarization_class`, so "swapping polarizations" (same A, different λ) is
-   explicit data: two vertices with equal `underlying_class` are polarization
-   swaps of each other. A graph can optionally include swap edges as their own
-   kind in `adjacency_by_kind` (alongside the isogeny degrees), with an index
-   flag `has_swap_edges`.
+2. **Polarization type.** `polarization` (index) is `"principal"` or a type
+   `"(1,d_2,…,d_g)"` with d_i | d_{i+1}.
+   *Caveat:* for principally polarized superspecial varieties the underlying A is
+   always E^g, so "same A, different λ" does not separate vertices: every vertex
+   is a polarization swap of every other. Swapping becomes a non-trivial relation
+   only between different polarization *types*, with RM data (item 5), or for
+   supersingular but non-superspecial varieties (g ≥ 3).
+
+2a. **Per-vertex polarization data (graph files, g ≥ 2).** Each vertex becomes an
+   object, so the pair (A, λ) can be displayed:
+
+   ```json
+   {"A": "E^2",
+    "kind": "jacobian",                      // or "product" (decomposable)
+    "hermitian": [["1","0"],["0","1"]],      // H in M_g(O), entries in a fixed Z-basis of O
+    "type": [1, 1],                          // polarization type (d_1,...,d_g)
+    "invariants": {"igusa_clebsch": [[a,b],[a,b],[a,b],[a,b]]},  // jacobian: in F_{p^2}
+    "factors": null,                         // product: [[a,b],[a,b]], the two j-invariants
+    "aut_order": 2,
+    "polarization_class": 0}                 // index among λ on the same A (item 5)
+   ```
+
+   `hermitian` is the positive definite Hermitian matrix H with det H = 1
+   attached to λ on E^g (λ ↔ H up to H ↦ U*HU, U ∈ GL_g(O)), stored in reduced
+   form [Ibukiyama–Katsura–Oort 1986]. `kind` says whether (A, λ) is the Jacobian of a
+   genus-2 curve or a product E₁ × E₂ with the product polarization; for g = 2 every
+   principally polarized superspecial surface is one of the two [Ibukiyama–Katsura–Oort 1986].
+   For g = 1, vertices stay `[a, b]` (λ is unique).
 3. **(ℓ,…,ℓ)-isogenies.** An edge (A, λ) → (B, λ_B) is an isogeny φ with
    φ*λ_B = ℓλ, i.e. ker φ is a maximal isotropic subgroup of A[ℓ] for the
    λ-Weil pairing. Their number, and so `degree` for L = {ℓ}, is
