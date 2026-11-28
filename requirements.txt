@@ -1,0 +1,4 @@
+python-flint>=0.6
+numpy>=1.24
+pytest
+jsonschema
