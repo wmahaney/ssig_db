@@ -1,0 +1,23 @@
+{
+ "schema_version": 2,
+ "generated": "2026-11-28",
+ "description": "SYNTHETIC fixture for UI testing only (random structure, not real data).",
+ "entries": [
+  {
+   "id": "synthetic-g2",
+   "dimension": 2,
+   "p": 11,
+   "L": [
+    2
+   ],
+   "N": 1,
+   "level_structure": "none",
+   "polarization": "mixed",
+   "mu": null,
+   "num_vertices": 8,
+   "degree": 3,
+   "graph_file": "synthetic-g2/graph.json",
+   "source": "synthetic"
+  }
+ ]
+}
