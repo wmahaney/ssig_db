@@ -48,13 +48,19 @@ as columns.
 
 ```json
 {
-  "vertices": ["0", "8", "17+3s", ...],
-  "adjacency": [[0, 2, 1], ...],
-  "spectrum": [[3.0, 0.0], [-1.2, 0.0], ...],
-  "field": "F_p^2 = F_p[s]/(s^2 - n)"
+  "vertices": [[17, 0], [24, 15], ...],
+  "adjacency": [[1, 2, 7, 8], [0, 2, 4, 5], ...],
+  "eigenvalues": [4.0, 2.8486, ...],
+  "field": { "p": 109, "modulus_str": "t^2 - 2" }
 }
 ```
 
-`adjacency[i][j]` is the number of ℓ-isogenies from vertex i to vertex j (up to post-composition
-with automorphisms). `spectrum` is a list of `[re, im]` eigenvalues of the adjacency matrix. All keys
-are optional; the detail panel shows whatever is present.
+- `vertices[i] = [a, b]` means $j = a + b t$ in $\mathbb{F}_p[t]/(\text{modulus})$.
+- `adjacency[i]` is the list of out-neighbours of vertex i with repetition, so the adjacency
+  matrix is $A_{ik} = $ number of times k occurs in `adjacency[i]`. It is not symmetric at
+  $j = 0, 1728$.
+- `eigenvalues` is real (the Brandt matrix is self-adjoint for the inner product weighted by
+  $1/|\mathrm{Aut}(E)|$), listed in descending order.
+
+All keys are optional; the detail panel shows whatever is present. `normalizeGraph` in
+`web/js/data.js` converts this into what the drawing code uses.

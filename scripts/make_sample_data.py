@@ -123,12 +123,6 @@ def neighbours(F, ell, j, candidates):
     return out
 
 
-def fmt(x, p):
-    a, b = x
-    if b == 0: return str(a)
-    return f"{a}+{b}s" if a else f"{b}s"
-
-
 def build(p, ell):
     F = Fp2(p)
     js = supersingular_js(p, F)
@@ -143,6 +137,8 @@ def build(p, ell):
 
 def graph_stats(A, ell):
     n = A.shape[0]
+    # A is self-adjoint for the inner product weighted by 1/|Aut(E)| (Brandt
+    # matrix), so the spectrum is real; eigvals returns tiny imaginary noise.
     eig = np.linalg.eigvals(A.astype(float))
     order = np.argsort(-np.abs(eig))
     eig = eig[order]
@@ -174,7 +170,7 @@ def graph_stats(A, ell):
         "num_loops": loops,
         "num_multi_edges": multi,
         "is_symmetric": bool(np.array_equal(A, A.T)),
-    }, sorted([[round(float(e.real), 6), round(float(e.imag), 6)] for e in eig], key=lambda z: -z[0])
+    }, sorted((round(float(e.real), 6) for e in eig), reverse=True)
 
 
 def main():
@@ -194,10 +190,11 @@ def main():
             stats, spectrum = graph_stats(A, ell)
             gid = f"g1-p{p}-l{ell}-none"
             graph = {
-                "id": gid, "field": f"F_{p}^2 = F_{p}[s]/(s^2 - {F.n})",
-                "vertices": [fmt(j, p) for j in js],
-                "adjacency": A.tolist(),
-                "spectrum": spectrum,
+                "id": gid, "field": {"p": p, "modulus_str": f"t^2 - {F.n}"},
+                "vertices": [list(j) for j in js],  # [a, b] means j = a + b t
+                # out-neighbour lists with repetition: A[i][k] = adjacency[i].count(k)
+                "adjacency": [[k for k in range(len(js)) for _ in range(A[i, k])] for i in range(len(js))],
+                "eigenvalues": spectrum,
             }
             with open(os.path.join(args.out, "graphs", gid + ".json"), "w") as fh:
                 json.dump(graph, fh, separators=(",", ":"))

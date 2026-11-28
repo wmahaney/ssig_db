@@ -1,1 +1,1 @@
-{"id":"g1-p5-l3-none","field":"F_5^2 = F_5[s]/(s^2 - 2)","vertices":["0"],"adjacency":[[4]],"spectrum":[[4.0,0.0]]}
+{"id":"g1-p5-l3-none","field":{"p":5,"modulus_str":"t^2 - 2"},"vertices":[[0,0]],"adjacency":[[0,0,0,0]],"eigenvalues":[4.0]}

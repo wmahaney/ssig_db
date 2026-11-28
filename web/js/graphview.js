@@ -49,7 +49,7 @@ export function layout(adj, iters = 400) {
 
 export function drawGraph(container, graph, { maxVertices = 400 } = {}) {
   container.replaceChildren();
-  const adj = graph.adjacency;
+  const adj = graph.matrix;
   if (!adj) { container.textContent = "No adjacency data in this graph file."; return; }
   const n = adj.length;
   if (n > maxVertices) { container.textContent = `${n} vertices is too many to draw here.`; return; }
@@ -70,7 +70,7 @@ export function drawGraph(container, graph, { maxVertices = 400 } = {}) {
   pos.forEach(([x, y], i) => {
     if (adj[i][i]) svg.append(el("circle", { cx: sx(x), cy: sy(y) - r - 3, r: r + 1, class: "loop" }));
     const c = el("circle", { cx: sx(x), cy: sy(y), r, class: "vertex" });
-    const t = el("title"); t.textContent = `j = ${graph.vertices?.[i] ?? i}` + (adj[i][i] ? ` (${adj[i][i]} loop${adj[i][i] > 1 ? "s" : ""})` : "");
+    const t = el("title"); t.textContent = `j = ${graph.vertexLabels?.[i] ?? i}` + (adj[i][i] ? ` (${adj[i][i]} loop${adj[i][i] > 1 ? "s" : ""})` : "");
     c.append(t);
     svg.append(c);
   });

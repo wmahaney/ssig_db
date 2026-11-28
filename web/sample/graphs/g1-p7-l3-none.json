@@ -1,1 +1,1 @@
-{"id":"g1-p7-l3-none","field":"F_7^2 = F_7[s]/(s^2 - 3)","vertices":["6"],"adjacency":[[4]],"spectrum":[[4.0,0.0]]}
+{"id":"g1-p7-l3-none","field":{"p":7,"modulus_str":"t^2 - 3"},"vertices":[[6,0]],"adjacency":[[0,0,0,0]],"eigenvalues":[4.0]}

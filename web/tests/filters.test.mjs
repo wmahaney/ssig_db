@@ -67,3 +67,13 @@ test("unknown fields become columns, lists are skipped", () => {
 test("CSV escaping", () => {
   assert.equal(toCSV([{ a: 'x,"y"', b: null }], [{ key: "a" }, { key: "b" }]), 'a,b\n"x,""y""",');
 });
+
+import { normalizeGraph } from "../js/data.js";
+test("graph file: neighbour lists, real eigenvalues, [a,b] vertices", () => {
+  const g = normalizeGraph({ adjacency: [[0, 0, 1], [0, 1, 1]], eigenvalues: [3, -1],
+                             vertices: [[0, 0], [5, 2]], field: { modulus_str: "t^2 - 2" } });
+  assert.deepEqual(g.matrix, [[2, 1], [1, 2]]);
+  assert.deepEqual(g.spectrum, [[3, 0], [-1, 0]]);
+  assert.deepEqual(g.vertexLabels, ["0", "5 + 2t"]);
+  assert.match(g.fieldLabel, /t\^2 - 2/);
+});

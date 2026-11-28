@@ -216,7 +216,7 @@ async function openDetail(e) {
     if (!g) { graphBox.textContent = "No graph file for this entry."; return; }
     drawSpectrum(specBox, g.spectrum, e.degree, e.ramanujan_bound ?? (e.dimension === 1 ? 2 * Math.sqrt(e.ell) : null));
     drawGraph(graphBox, g);
-    if (g.field) links.append(h("span", {}, g.field), " · ");
+    if (g.fieldLabel) links.append(h("span", {}, g.fieldLabel), " · ");
     links.append(h("a", { href: graphUrl(INDEX_URL, e), download: `${e.id}.json` }, "Download graph JSON"));
   } catch (err) {
     graphBox.textContent = err.message;

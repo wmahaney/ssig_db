@@ -1,1 +1,1 @@
-{"id":"g1-p11-l3-none","field":"F_11^2 = F_11[s]/(s^2 - 2)","vertices":["0","1"],"adjacency":[[1,3],[2,2]],"spectrum":[[4.0,0.0],[-1.0,0.0]]}
+{"id":"g1-p11-l3-none","field":{"p":11,"modulus_str":"t^2 - 2"},"vertices":[[0,0],[1,0]],"adjacency":[[0,1,1,1],[0,0,1,1]],"eigenvalues":[4.0,-1.0]}

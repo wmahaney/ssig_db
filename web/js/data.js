@@ -31,6 +31,12 @@ export const KNOWN_FIELDS = {
   num_loops:       { label: "Loops", type: "int" },
   num_multi_edges: { label: "Multi-edges", type: "int" },
   is_symmetric:    { label: "Symmetric", type: "bool" },
+  num_directed_edges: { label: "Directed edges", type: "int" },
+  num_loop_vertices:  { label: "Loop vertices", type: "int" },
+  is_simple:       { label: "Simple", type: "bool" },
+  mass:            { label: "Mass", type: "float", title: "Σ 1/|Aut(E)|" },
+  lambda_min:      { label: "λ_min", type: "float", title: "Smallest eigenvalue" },
+  one_sided_gap:   { label: "One-sided gap", type: "float" },
   graph_file:      { label: "Graph file", type: "string", hidden: true },
   lambda_second:   { label: "λ₂ (signed)", type: "float", title: "Signed second-largest eigenvalue" },
   num_fp_vertices: { label: "F_p vertices", type: "int", title: "Vertices with j in F_p" },
@@ -114,9 +120,40 @@ export function graphUrl(indexUrl, entry) {
   return entry.graph_file ? resolveUrl(new URL("..", resolveUrl(indexUrl, ".")).href, entry.graph_file) : null;
 }
 
+// Graph files store adjacency as out-neighbour lists: adjacency[i] lists the
+// ell+1 targets of vertex i with repetition, so A[i][k] = count of k in it.
+// Eigenvalues are real ("eigenvalues", descending). Vertices are [a, b]
+// meaning j = a + b t. normalizeGraph turns this into what graphview.js draws:
+// { matrix, vertexLabels, spectrum: [[re, im]], fieldLabel }.
+export function normalizeGraph(g) {
+  if (!g) return null;
+  const adj = g.adjacency;
+  let matrix = null;
+  if (Array.isArray(adj)) {
+    const n = adj.length;
+    matrix = adj.map((row) => {
+      const out = new Array(n).fill(0);
+      for (const k of row) out[k]++;
+      return out;
+    });
+  }
+  const vertexLabels = (g.vertices ?? []).map((v) => {
+    if (!Array.isArray(v)) return String(v);
+    const [a, b] = v;
+    return b ? (a ? `${a} + ${b}t` : `${b}t`) : String(a);
+  });
+  let spectrum = null;
+  if (Array.isArray(g.eigenvalues)) spectrum = g.eigenvalues.map((x) => (Array.isArray(x) ? x : [x, 0]));
+  else if (Array.isArray(g.spectrum)) spectrum = g.spectrum.map((x) => (Array.isArray(x) ? x : [x, 0]));
+  let fieldLabel = "";
+  if (typeof g.field === "string") fieldLabel = g.field;
+  else if (g.field?.modulus_str) fieldLabel = `j-invariants in F_p[t]/(${g.field.modulus_str})`;
+  return { ...g, matrix, vertexLabels, spectrum, fieldLabel };
+}
+
 export async function loadGraph(indexUrl, entry) {
   if (!entry.graph_file) return null;
   const res = await fetch(graphUrl(indexUrl, entry));
   if (!res.ok) throw new Error(`Could not load ${entry.graph_file} (${res.status})`);
-  return res.json();
+  return normalizeGraph(await res.json());
 }

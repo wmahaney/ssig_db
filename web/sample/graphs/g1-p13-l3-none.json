@@ -1,1 +1,1 @@
-{"id":"g1-p13-l3-none","field":"F_13^2 = F_13[s]/(s^2 - 2)","vertices":["5"],"adjacency":[[4]],"spectrum":[[4.0,0.0]]}
+{"id":"g1-p13-l3-none","field":{"p":13,"modulus_str":"t^2 - 2"},"vertices":[[5,0]],"adjacency":[[0,0,0,0]],"eigenvalues":[4.0]}
