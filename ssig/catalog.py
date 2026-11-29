@@ -98,7 +98,8 @@ class Catalog:
                             (key, status, detail, _now()))
 
     # ------------------------------------------------------------ graphs
-    def record(self, graph_rows: list[dict], meta_rows: list[dict], task_key: str | None = None):
+    def record(self, graph_rows: list[dict], meta_rows: list[dict], task_key: str | None = None,
+               detail: str | None = None):
         """Insert graphs + metadata (+ mark task done) in ONE transaction."""
         with self.db:
             for g in graph_rows:
@@ -111,13 +112,18 @@ class Catalog:
                      g.get("polarization", "principal"), g.get("mu"), json.dumps(g["params"]),
                      g["n"], g.get("nnz"), g.get("path"), g.get("sha256"),
                      json.dumps(g["components"]) if g.get("components") else None, _now()))
+            packs = {(g["path"].split("#")[0], g["sha256"]) for g in graph_rows
+                     if g.get("path") and "#" in g["path"]}
+            for f, sha in packs:  # a pack rewrite changes the checksum of all its graphs
+                self.db.execute("UPDATE graphs SET sha256=? WHERE substr(path, 1, ?) = ?",
+                                (sha, len(f) + 1, f + "#"))
             for m in meta_rows:
                 self.db.execute("INSERT OR REPLACE INTO metadata VALUES (?,?,?,?,?,?)",
                                 (m["graph_id"], m["extractor"], m["version"],
                                  json.dumps(m["data"]), m.get("seconds"), _now()))
             if task_key:
                 self.db.execute("INSERT OR REPLACE INTO tasks VALUES (?,?,?,?)",
-                                (task_key, "done", None, _now()))
+                                (task_key, "done", detail, _now()))
 
     def graph(self, gid: str) -> dict | None:
         cur = self.db.execute("SELECT * FROM graphs WHERE id=?", (gid,))
