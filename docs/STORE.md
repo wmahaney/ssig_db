@@ -15,12 +15,14 @@ corrupting anything; adding a new kind of graph or invariant is **one module**.
 <store>/
   STORE.json                     store format version
   catalog.sqlite                 the catalog (graphs, metadata, tasks)
-  graphs/d1/N1/000/p1009/d1.N1.p1009.L2.npz   one sparse matrix per base graph
+  packs/d1/N1/000/p1009.ssgpack  all base matrices of one task (one prime p)
   logs/harvest.log               rotating log (20 MB x 5)
   harvest.lock                   present while a harvester runs
 ```
 
-Matrix files are bucketed by `p // 10000` so no directory gets huge.
+Packs are bucketed by `p // 10000` so no directory gets huge. Stores written by
+the first harvester (format 1: one `graphs/.../*.npz` per graph) are still
+readable; `python -m ssig.harvest compact` converts them.
 
 ## Base and composite graphs
 
@@ -31,18 +33,25 @@ Matrix files are bucketed by `p // 10000` so no directory gets huge.
   is built on demand (`Store.load_graph`). This keeps the store small while every
   L-set is still a first-class, filterable graph with its own metadata.
 
-## Matrix files (`.npz`)
+## Matrix packs (`.ssgpack`)
 
-See `ssig/sparse.py`. CSR arrays `indptr` (int64), `indices` (int32), `data`
-(int32 multiplicities), vertex `labels` (int64, shape n × k; for g = 1 the pair
-(a, b) with j = a + b t, field model in `docs/SCHEMA.md`), vertex `weights`
-(#Aut/2) and a JSON `meta` string. Load with `SparseGraph.load(path)` or directly:
+See `ssig/pack.py`. One pack holds every base matrix of one task, the vertex
+labels (for g = 1 the pairs (a, b) with j = a + b t, field model in
+`docs/SCHEMA.md`) and the vertex weights w = #Aut/2, each stored once.
+
+Each matrix is stored as its **upper triangle** (with multiplicities), LZMA
+compressed. The lower triangle is recovered exactly from the Brandt relation
+w_{j'} A_{jj'} = w_j A_{j'j}; the writer checks this and falls back to storing
+the full matrix when it fails, so other families are safe. Size is about
+1.15 · (n d / 2) · log₂ n / 8 bytes per matrix, i.e. close to the
+information-theoretic minimum, and 3–5× smaller than the format-1 `.npz` files.
 
 ```python
-import numpy as np, scipy.sparse as sp
-z = np.load(path)
-A = sp.csr_matrix((z["data"], z["indices"], z["indptr"]))
+from ssig.pack import read_pack
+graphs = read_pack(path)            # {id: SparseGraph}; .A is a scipy CSR matrix
 ```
+
+Catalog rows point into packs as `packs/.../p1009.ssgpack#d1.N1.p1009.L2`.
 
 ## Catalog (`catalog.sqlite`)
 
@@ -68,7 +77,7 @@ version and a size limit `max_vertices` (beyond it the row says `skipped`).
 | name | output | default limit |
 |---|---|---|
 | `basic` | counts, loops, multi-edges, F_p-vertices, j = 0 / 1728, mass | none |
-| `spectral` | λ₂, gaps, Ramanujan / Hecke bounds; full spectrum if n ≤ 3000 (dense), else extreme eigenvalues by ARPACK | 200000 |
+| `spectral` | λ₂, gaps, Ramanujan / Hecke bounds (dense if n ≤ 3000, else ARPACK). The full spectrum is stored only if n ≤ `--keep-spectra` (default 200): it is recomputable from the matrix and was 60% of the first store. | 200000 |
 | `distance` | connectivity, diameter | 6000 |
 | `girth` | girth of the underlying simple graph (pruned BFS) | 20000 |
 | `hecke` | factor degrees of det(x − A) over Z; factors if n ≤ 60 | 400 |
@@ -94,3 +103,54 @@ extractors and export need no change.
   A matrix file whose task did not commit is simply rewritten on restart.
 * Ctrl-C (or SIGTERM) once: stop submitting, finish in-flight tasks, exit.
   Twice: abort immediately; in-flight tasks are redone next time.
+
+## Disk budget
+
+`run` takes two limits, checked before every task is started:
+
+* `--max-store-gb G` (default 8): stop when the store would exceed G GB;
+* `--min-free-gb F` (default 5): stop when free space on the disk would drop below F GB.
+
+The check adds a margin of twice the largest recent task per task in flight, so
+the limits are not overshot. Reaching a limit is a clean stop, exactly like one
+Ctrl-C: in-flight tasks finish and are recorded, and a later run with a higher
+limit continues where it stopped. `0` disables a limit.
+
+**Priority.** Tasks run in increasing p, and one task builds every requested
+degree and set for its p, so the store always holds *complete* data for all
+p up to some bound. To go further in p for small ℓ only, cap the large degrees:
+`--ell-pmax "11:50000,13:50000"` (sets containing a capped ℓ stop there too),
+and `--sets-pmax` caps the multi-degree sets.
+
+**Projection.** `python -m ssig.harvest estimate` fits the size of packs and the
+catalog, and the time per task, to what is already in the store and projects
+total size and wall-clock hours for several bounds on p (with the same options
+as `run`). The matrices grow like Σ_{p ≤ P} (p/12) log p ≈ P² / 24; the
+catalog like the number of graphs.
+
+**Reclaiming space.** `python -m ssig.harvest compact` moves format-1 `.npz`
+matrices into packs, removes stored spectra of graphs above `--keep-spectra`
+vertices, and VACUUMs the catalog (only if there is twice its size free). It
+commits per pack and can be interrupted and re-run.
+
+## Location (external drives)
+
+The store directory is chosen by `--store`, else `$SSIG_STORE`, else the
+default saved by `init` / `move` in `~/.config/ssig/config.json`
+(`%APPDATA%\ssig\config.json` on Windows), else `~/ssig_store`.
+
+* `init --store PATH` creates a store (the directory must be new or empty) and
+  saves it as the default. `STORE.json` records a `store_id` and the mount point.
+* Commands that write (`run`, `compact`, `extract`, `move`, `init`) print a
+  warning and ask y/n when the store is on the system/home disk instead of a
+  separate drive, when there is no store at the path yet (offering to create
+  one), or when the path is now on a different filesystem than the one recorded
+  (typically an unmounted drive). `--yes` answers yes; with no terminal and no
+  `--yes` the answer is no, so a cron/nohup job never silently fills the
+  internal disk. Read-only commands (`status`, `estimate`, `export`, `where`)
+  do not ask but still require an existing store.
+* `move --to PATH` checkpoints the catalog, copies the store to `PATH.partial`,
+  verifies file count, total size and SQLite integrity, renames it to `PATH` and
+  makes it the default. The source is kept unless `--delete-source` is given.
+* Logs (`<store>/logs`) and temporary files (`<store>/tmp`, used for SQLite
+  VACUUM and Python temp files) live on the store's own disk.

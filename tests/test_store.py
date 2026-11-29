@@ -97,7 +97,7 @@ def test_harvest_resume_and_incremental(tmp_path):
     # every base row points at an existing file with the recorded checksum
     import hashlib
     for r in store.catalog.graphs("kind='base'"):
-        b = open(store.abspath(r["path"]), "rb").read()
+        b = open(store.abspath(r["path"].split("#")[0]), "rb").read()
         assert hashlib.sha256(b).hexdigest() == r["sha256"]
 
 

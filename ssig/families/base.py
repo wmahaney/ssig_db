@@ -72,9 +72,9 @@ class Family:
         """
         raise NotImplementedError
 
-    def path_for(self, g: SparseGraph) -> str:
-        """Matrix file path relative to the store root."""
-        return f"graphs/{self.name}/{g.id}.npz"
+    def pack_path(self, payload: dict) -> str:
+        """Path (relative to the store root) of the pack holding this task's base graphs."""
+        raise NotImplementedError
 
     def options_json(self) -> dict:
         return dict(self.options)

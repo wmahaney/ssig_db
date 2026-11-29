@@ -11,6 +11,8 @@ ells       list of prime degrees for base graphs, e.g. [2, 3, 5, 7, 11, 13]
 sets       list of degree sets for composites, e.g. [[2, 3], [3, 5]]
 pmin, pmax primes p with pmin <= p <= pmax; pmax = None means "forever"
 sets_pmax  composites only for p <= sets_pmax (default: pmax)
+ell_pmax   per-degree caps {ell: pmax}: the single-degree graph for ell is built
+           only for p <= pmax (and sets containing ell only below it too)
 """
 from __future__ import annotations
 
@@ -47,16 +49,25 @@ class Elliptic(Family):
     name = "elliptic"
     dimension = 1
 
-    def __init__(self, ells=(2, 3, 5, 7, 11, 13), sets=(), pmin=2, pmax=None, sets_pmax=None):
+    def __init__(self, ells=(2, 3, 5, 7, 11, 13), sets=(), pmin=2, pmax=None, sets_pmax=None,
+                 ell_pmax=None):
         super().__init__(ells=sorted(set(ells)), sets=[sorted(set(s)) for s in sets],
-                         pmin=pmin, pmax=pmax, sets_pmax=sets_pmax)
+                         pmin=pmin, pmax=pmax, sets_pmax=sets_pmax,
+                         ell_pmax={int(k): int(v) for k, v in (ell_pmax or {}).items()})
 
     def tasks(self):
         o = self.options
         sp = o["sets_pmax"] if o["sets_pmax"] is not None else o["pmax"]
         for p in primes_from(o["pmin"], o["pmax"]):
-            sets = o["sets"] if (sp is None or p <= sp) else []
-            payload = {"p": p, "ells": o["ells"], "sets": sets}
+            cap = o["ell_pmax"]
+            ok = lambda l: p <= cap.get(l, p)  # noqa: E731
+            ells = [l for l in o["ells"] if ok(l)]
+            sets = [s for s in o["sets"] if all(ok(l) for l in s)] if (sp is None or p <= sp) else []
+            if not ells and not sets:
+                if o["ells"] and all(l in cap and p > cap[l] for l in o["ells"]):
+                    return  # every degree is capped below p: nothing more to do
+                continue
+            payload = {"p": p, "ells": ells, "sets": sets}
             yield Task(self.name, f"{self.name}:p={p}", payload,
                        tuple(self.expected_ids(payload)), (p,))
 
@@ -92,9 +103,9 @@ class Elliptic(Family):
                 res.composites.append(Composite(gid, params_for(p, s), [graph_id(p, [l]) for l in s]))
         return res
 
-    def path_for(self, g):
-        p = g.params["p"]
-        return f"graphs/d1/N1/{p // 10000:03d}/p{p}/{g.id}.npz"
+    def pack_path(self, payload):
+        p = payload["p"]
+        return f"packs/d1/N1/{p // 10000:03d}/p{p}.ssgpack"
 
 
 def all_subsets(base, min_size=2):
