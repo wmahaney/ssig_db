@@ -41,6 +41,34 @@ Modular polynomials Φ_ℓ are computed from scratch from q-expansions (no
 external tables); finite-field arithmetic uses FLINT via `python-flint`.
 Generation is incremental: re-running merges new graphs into `data/index.json`.
 
+## Running the harvester overnight
+
+The harvester keeps a growing store of sparse matrices plus metadata on your
+machine (default `~/ssig_store`), checkpoints after every prime, and can be
+stopped (Ctrl-C) and restarted at any time. One command:
+
+```sh
+pip install -r requirements.txt
+python -m ssig.harvest run --store ~/ssig_store
+```
+
+With no `--pmax` it runs through p = 2, 3, 5, … until stopped, building
+L = {2}, {3}, {5}, {7}, {11}, {13} for every p and all multi-degree sets
+L ⊆ {2, 3, 5, 7} for p ≤ 20000, using all but one CPU core. Useful options:
+`--pmax 100000`, `--hours 8`, `--jobs 4`, `--ells 2,3,5`, `--sets "2,3;3,5"`.
+Then:
+
+```sh
+python -m ssig.harvest status  --store ~/ssig_store   # counts, largest p
+python -m ssig.harvest extract --store ~/ssig_store   # fill in new/skipped invariants
+python -m ssig.harvest export  --store ~/ssig_store --out data --pmax 5000   # for the website
+```
+
+On Windows use `%USERPROFILE%\ssig_store` for the store. To keep it running
+after closing the terminal: `nohup python -m ssig.harvest run --store ~/ssig_store &`
+(Linux/macOS; add `caffeinate -i` in front on macOS to stop sleep). Progress is
+logged to `<store>/logs/harvest.log`. Layout and guarantees: [docs/STORE.md](docs/STORE.md).
+
 ## Browsing the database
 
 `web/` is a static page for browsing and filtering the graphs by dimension, p, the set L of isogeny
