@@ -370,6 +370,17 @@ def _parse_sets(s: str):
     return [sorted({int(x) for x in part.split(",")}) for part in s.split(";") if part.strip()]
 
 
+def _parse_levels(s: str) -> list[int]:
+    out = set()
+    for part in s.split(","):
+        if "-" in part:
+            lo, hi = part.split("-")
+            out.update(range(int(lo), int(hi) + 1))
+        elif part.strip():
+            out.add(int(part))
+    return sorted(out)
+
+
 def _parse_caps(s: str) -> dict:
     return {int(k): int(v) for k, v in (x.split(":") for x in s.split(",") if x.strip())}
 
@@ -400,7 +411,11 @@ def main(argv=None):
 
     r = sub.add_parser("run", help="harvest graphs (resumable)")
     common(r)
-    r.add_argument("--family", default="elliptic")
+    r.add_argument("--family", default="elliptic",
+                   help="'elliptic' (N = 1) or 'elliptic_gamma0' (Gamma0(N) level structure)")
+    r.add_argument("--levels", default="2-12",
+                   help='levels N for --family elliptic_gamma0, e.g. "2-12" or "2,3,4,9" '
+                        "(default 2-12; N not coprime to p, and degrees dividing N, are skipped)")
     r.add_argument("--pmin", type=int, default=2)
     r.add_argument("--pmax", type=int, default=None, help="default: no limit (run until stopped)")
     r.add_argument("--ells", default=",".join(map(str, DEFAULT_ELLS)))
@@ -595,6 +610,8 @@ def main(argv=None):
             opts = {"ells": [int(x) for x in a.ells.split(",") if x],
                     "sets": _parse_sets(a.sets), "pmin": a.pmin, "pmax": a.pmax,
                     "sets_pmax": a.sets_pmax, "ell_pmax": _parse_caps(a.ell_pmax)}
+            if a.family == "elliptic_gamma0":
+                opts["levels"] = _parse_levels(a.levels)
             harvest(store, a.family, opts, a.jobs, _limits(a), a.retry_failed, a.max_tasks,
                     a.hours * 3600 if a.hours else None, a.keep_spectra,
                     int(a.max_store_gb * 1e9) or None, int(a.min_free_gb * 1e9) or None)

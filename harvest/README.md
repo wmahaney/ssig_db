@@ -25,6 +25,20 @@ python3 harvest/harvest_local.py --hours 9
 It continues from the largest `p` in the store. Ctrl-C once lets the primes in progress finish and then stops;
 the same command starts it again. `harvest_local.py` documents its options and the time model.
 
+## Level structure Γ₀(N)
+
+Both scripts pass extra options to `python -m ssig.harvest run`, so the level graphs (family
+`elliptic_gamma0`, see [`../docs/STORE.md`](../docs/STORE.md)) need no script of their own:
+
+```
+python3 harvest/harvest_local.py --hours 9 --pmax 2000 --family elliptic_gamma0 --levels 2-12
+```
+
+and on ARC `export ARC_RUN_ARGS="--family elliptic_gamma0 --levels 2-12"` before submitting. The harvester
+skips graphs already in the store, so this can share a store with the N = 1 harvest. The "largest p so far"
+line and the time estimates of `--dry-run` are for N = 1; a level-N task costs roughly ψ(N) times more
+(ψ(12) = 24). This too has not been run outside the tests.
+
 ## Intermediate files on a flash drive
 
 ```

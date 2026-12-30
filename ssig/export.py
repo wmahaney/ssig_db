@@ -54,6 +54,16 @@ def graph_json(store, row: dict, meta: dict) -> dict:
     else:
         comps = {str(P["L"][0]): g}
     p = P["p"]
+    level = {}
+    if P.get("level_structure") == "Gamma0":
+        # the kernel-polynomial layout is in the extra of a base graph
+        info = next(iter(comps.values())).extra
+        level = {"level": {"N": P["N"], "structure": "Gamma0", **info},
+                 "vertex_encoding": "[a, b, c...]: j = a + b*t, then the non-leading coefficients "
+                                    "(low degree first, each as a pair u, v meaning u + v*t) of the "
+                                    "kernel polynomials of the q-primary parts of C on level.model, "
+                                    "for the prime powers in level.prime_powers, of degrees "
+                                    "level.label_degrees"}
     return {
         "schema_version": SCHEMA_VERSION, "id": row["id"],
         **{k: P.get(k) for k in PARAM_KEYS},
@@ -67,6 +77,7 @@ def graph_json(store, row: dict, meta: dict) -> dict:
         "adjacency_by_ell": {k: v.neighbour_lists() for k, v in comps.items()},
         "eigenvalues": meta.get("spectral", {}).get("data", {}).get("eigenvalues"),
         "charpoly_factors": meta.get("hecke", {}).get("data", {}).get("charpoly_factors"),
+        **level,
     }
 
 
