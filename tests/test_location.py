@@ -137,3 +137,55 @@ def test_cli_end_to_end(tmp_path, capsys):
     out = capsys.readouterr().out
     assert '"max_p": 59' in out
     assert os.path.isdir(os.path.join(root, "tmp")) and os.path.exists(os.path.join(root, "logs", "harvest.log"))
+
+
+# ------------------------------------------------------------ work directory
+loc = location
+def test_work_dir_resolution_and_use(tmp_path, monkeypatch, capsys):
+    from ssig.harvest import main
+    from ssig.location import resolve_work
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+    monkeypatch.delenv("SSIG_WORK", raising=False)
+    assert resolve_work(None) == (None, "store")
+    store, flash = str(tmp_path / "store"), str(tmp_path / "flash")
+    os.makedirs(flash)
+    # pretend the flash drive is a separate mount
+    monkeypatch.setattr(loc, "system_mounts", lambda: {"/nonexistent-system"})
+    main(["workdir", "--store", store, flash])
+    assert resolve_work(None)[0] == flash
+    monkeypatch.setenv("SSIG_WORK", str(tmp_path / "env"))
+    assert resolve_work(None)[1] == "$SSIG_WORK"
+    assert resolve_work(flash) == (flash, "--work-dir")
+    monkeypatch.delenv("SSIG_WORK")
+    import tempfile
+    old = tempfile.tempdir
+    try:
+        main(["run", "--store", store, "--yes", "--pmax", "40", "--ells", "2", "--sets", "",
+              "--jobs", "1", "--max-store-gb", "0", "--min-free-gb", "0"])
+        assert tempfile.gettempdir() == os.path.join(flash, "ssig_work")
+        assert os.environ["SQLITE_TMPDIR"] == os.path.join(flash, "ssig_work")
+        capsys.readouterr()
+        main(["where", "--store", store])
+        assert json.loads(capsys.readouterr().out)["work_dir"] == flash
+        main(["workdir", "--store", store, "--clear"])
+        assert resolve_work(None) == (None, "store")
+    finally:
+        tempfile.tempdir = old
+
+
+def test_work_dir_on_system_disk_asks(tmp_path, monkeypatch, capsys):
+    """An unmounted flash drive resolves to the system disk: warn and ask, --yes proceeds."""
+    store = str(tmp_path / "store")
+    os.makedirs(store)
+    work = str(tmp_path / "media" / "FLASH")
+    monkeypatch.setattr(loc, "mount_point",
+                        lambda p: "/sys-disk" if "media" in p else "/store-disk")
+    monkeypatch.setattr(loc, "system_mounts", lambda: {"/sys-disk"})
+    monkeypatch.setattr(loc.shutil, "disk_usage", lambda p: type("U", (), {"free": 9e9})())
+    with pytest.raises(SystemExit):
+        loc.check_work(work, "--work-dir", store, assume_yes=False)  # no terminal -> no
+    out = capsys.readouterr().out
+    assert "WARNING" in out and "flash drive mounted" in out and not os.path.exists(work)
+    assert loc.check_work(work, "--work-dir", store, assume_yes=True) == os.path.join(work, "ssig_work")
+    # read-only commands never ask: they fall back to the store's tmp
+    assert loc.check_work(work + "2", "x", store, ask=False) == os.path.join(store, "tmp")

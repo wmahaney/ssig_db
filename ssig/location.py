@@ -252,3 +252,58 @@ def move_store(src: str, dst: str, delete_source: bool = False, set_default: boo
     log(f"moved: {dst} verified ({files} files, {size / 1e9:.2f} GB)"
         + ("; source deleted" if delete_source else f"; source kept at {src}"))
     return {"files": files, "bytes": size, "dst": dst, "source_deleted": delete_source}
+
+
+# ------------------------------------------------------------ work directory
+WORK_SUBDIR = "ssig_work"
+
+
+def resolve_work(cli_value: str | None) -> tuple[str | None, str]:
+    """Directory for intermediate files, or (None, 'store') to keep them in <store>/tmp.
+
+    Order: ``--work-dir``, ``$SSIG_WORK``, ``work_dir`` in the config file
+    (``python -m ssig.harvest workdir PATH`` saves it).
+    """
+    for value, src in ((cli_value, "--work-dir"), (os.environ.get("SSIG_WORK"), "$SSIG_WORK"),
+                       (load_config().get("work_dir"), config_path())):
+        if value:
+            return _abs(value), src
+    return None, "store"
+
+
+def check_work(path: str, source: str, store_root: str, assume_yes: bool = False,
+               ask: bool = True) -> str:
+    """Return the directory to use for intermediate files, creating ``path/ssig_work``.
+
+    Intermediate files are: SQLite temporary files (VACUUM), Python temporary
+    files, unpacked shard snapshots during ``merge``, and downloaded shard tars.
+    They can always be deleted when no harvester is running. (The small
+    write-then-rename temp file of each pack must stay next to the pack, on the
+    store's own disk; that is what makes the rename atomic.)
+
+    Warn and ask y/n when the directory is on the system/home disk, which
+    usually means the flash drive is not plugged in or not mounted. Answering no
+    exits without writing. Read-only commands (``ask=False``) fall back to the
+    store's own tmp directory instead of asking.
+    """
+    fallback = os.path.join(store_root, "tmp")
+    mnt = mount_point(path)
+    if mnt in system_mounts() and mnt != mount_point(store_root):
+        if not ask:
+            return fallback
+        free = shutil.disk_usage(mnt).free
+        missing = "" if os.path.isdir(path) else " and does not exist yet"
+        print(f"WARNING: the work directory {path} (from {source}) is on the system disk ({mnt})"
+              f"{missing}, not on a separate drive; {free / 1e9:.1f} GB free there. "
+              f"Is the flash drive mounted?")
+        if not confirm("Put intermediate files there anyway?", assume_yes):
+            raise StoreError("nothing done. Mount the drive, or pass another --work-dir.")
+    work = os.path.join(path, WORK_SUBDIR)
+    try:
+        os.makedirs(work, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=work, prefix=".write-test-")
+        os.close(fd)
+        os.remove(tmp)
+    except OSError as e:
+        raise StoreError(f"work directory {work} is not writable: {e}")
+    return work

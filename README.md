@@ -90,6 +90,11 @@ python -m ssig.harvest extract                # fill in new/skipped invariants
 python -m ssig.harvest export --out data --pmax 5000       # for the website
 ```
 
+**Scripts.** [`harvest/`](harvest/README.md) holds an overnight driver for your own machine
+(`harvest/harvest_local.py --hours 9`, with `--work` to put intermediate files on a flash drive) and, in
+[`harvest/arc/`](harvest/arc/README.md), job scripts and step-by-step instructions for Virginia Tech's ARC
+clusters, where a range of p is split into shards that are merged back into your store.
+
 Stop with Ctrl-C, not Ctrl-Z: Ctrl-Z only suspends the process (it keeps its
 lock and memory); if that happened, type `fg` and then Ctrl-C. To keep it running
 after closing the terminal: `nohup python -m ssig.harvest run --yes &`. Progress is
