@@ -155,10 +155,10 @@ default saved by `init` / `move` in `~/.config/ssig/config.json`
 * Logs (`<store>/logs`) live on the store's own disk. Temporary files (SQLite
   VACUUM, Python temp files, shards being merged) go to `<store>/tmp`, or to the
   work directory set with `workdir PATH` / `--work-dir` / `$SSIG_WORK`, e.g. a
-  flash drive; see [HARVESTING.md](HARVESTING.md).
+  flash drive; see [`../harvest/README.md`](../harvest/README.md).
 
 ## Shards
 
 `plan`, `snapshot` and `merge` split a harvest over several machines and put
-the pieces back together; see [HARVESTING.md](HARVESTING.md) and
-`ssig/shards.py`.
+the pieces back together; see [`../harvest/arc/README.md`](../harvest/arc/README.md)
+and `ssig/shards.py`.
