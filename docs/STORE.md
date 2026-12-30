@@ -90,10 +90,25 @@ adding a new extractor.
 
 `ssig/families/`: a family enumerates tasks in a fixed order (`tasks()`) and
 builds the graphs of one task (`run()`); see `ssig/families/base.py`.
-Currently: `elliptic` (g = 1, N = 1). Planned: `elliptic_gamma0` (level Γ₀(N)),
-`superspecial_g2` ((ℓ,ℓ)-isogenies of principally polarized surfaces). Each is
+Currently: `elliptic` (g = 1, N = 1) and `elliptic_gamma0` (g = 1, level Γ₀(N);
+below). Planned: `superspecial_g2` ((ℓ,ℓ)-isogenies of principally polarized surfaces). Each is
 one new module registering itself with `@register`; the harvester, catalog,
 extractors and export need no change.
+
+### `elliptic_gamma0`
+
+```
+python -m ssig.harvest run --family elliptic_gamma0 --levels 2-12 --pmax 2000
+```
+
+One task is one pair (p, N), p ≥ 5, gcd(N, p) = 1; tasks run in increasing p,
+then N. Degrees ℓ dividing N (and sets containing one) are skipped for that N.
+Packs are `packs/d1/N{N}/…/p{p}.ssgpack`; labels are described in
+`docs/SCHEMA.md` ("Level structure Γ₀(N)"), and each graph's `extra` records the
+layout. A level-N graph has about ψ(N)·p/12 vertices (ψ(12) = 24), so a pack is
+about ψ(N) times the N = 1 pack of the same p and `estimate` (fitted to N = 1)
+does not apply. `--ells`, `--sets`, `--sets-pmax`, `--ell-pmax` work as for
+`elliptic`. The same store holds both families.
 
 ## Crash safety
 

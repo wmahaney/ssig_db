@@ -140,6 +140,8 @@ def fit_model(store) -> dict:
             d = json.loads(d)
         except ValueError:
             continue
+        if d["payload"].get("N", 1) != 1:
+            continue  # the model is for N = 1; level-N tasks have psi(N) times the vertices
         p = d["payload"]["p"]
         n = int(_n_vertices(np.array([p]))[0])
         if d.get("bytes", 0) > 0 and n > 50:

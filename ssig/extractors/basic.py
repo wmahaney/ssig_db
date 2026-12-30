@@ -27,7 +27,7 @@ def basic(g):
         "is_simple": loops == 0 and not multi,
         "mass": float(np.sum(1.0 / g.weights)),
     }
-    if g.label_kind == "Fp2":
+    if g.label_kind.startswith("Fp2"):  # the first two label columns are j = a + b t
         p = g.params["p"]
         lab = g.labels
         out["num_fp_vertices"] = int(np.count_nonzero(lab[:, 1] == 0))

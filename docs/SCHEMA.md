@@ -24,7 +24,7 @@ Graph ids are `d{dimension}.N{N}.p{p}.L{l1-l2-...}`, e.g. `d1.N1.p103.L2` or
 | `L_label` | string | `L` joined by commas, e.g. `"2,3"` (for display / exact-match filters). |
 | `num_degrees` | int | \|L\| |
 | `N` | int | the **level-structure modulus**: level structure is an orbit of a subgroup H ≤ GL₂(Z/NZ) acting on bases of E[N]. N = 1 means no level structure. Must be coprime to p and to every ℓ ∈ L. |
-| `level_structure` | string | which H: `"none"` (N = 1), `"Gamma0"` (H = Borel: a cyclic subgroup of order N), `"Gamma1"` (a point of order N), `"full"` (H = 1: a basis of E[N]), `"H"` (other H, described in the graph file). Only `"none"` is populated so far. |
+| `level_structure` | string | which H: `"none"` (N = 1), `"Gamma0"` (H = Borel: a cyclic subgroup of order N), `"Gamma1"` (a point of order N), `"full"` (H = 1: a basis of E[N]), `"H"` (other H, described in the graph file). `"none"` and `"Gamma0"` are implemented. |
 | `polarization` | string | polarization type of the vertices. `"principal"` for every current entry (an elliptic curve has a unique principal polarization). See *Higher dimension* below. |
 | `mu` | string or null | label of μ for μ-isogeny graphs (see below); null for ordinary ℓ- / (ℓ,…,ℓ)-isogenies. |
 | `rm_disc` | int or null | discriminant of the totally real field F containing μ; null when μ is not used. |
@@ -43,7 +43,7 @@ where it is undefined (e.g. spectral data of a one-vertex graph).
 |---|---|---|
 | `id` | string | see above |
 | `dimension` … `mu_norm` | | parameters, see above |
-| `num_vertices` | int | n = number of supersingular j-invariants (g = 1) |
+| `num_vertices` | int | n = number of supersingular j-invariants (g = 1, N = 1); classes (E, C) for Γ₀(N) |
 | `degree` | int | out-degree d = Σ_{ℓ∈L} (ℓ+1) (every row of A sums to d) |
 | `num_directed_edges` | int | n·d = Σ A_{jj'}, counted with multiplicity |
 | `num_edges` | int | edges of the underlying simple graph: unordered pairs {j ≠ j'} with A_{jj'} > 0 |
@@ -120,14 +120,31 @@ Renaming or changing the meaning of a field does.
 * L = {ℓ} for ℓ ∈ {2, 3, 5, 7, 11, 13}, every prime p < 2000.
 * every L ⊆ {2, 3, 5, 7} with \|L\| ≥ 2 (11 sets), every prime p < 1000.
 
-## Level structure (N), planned
+## Level structure Γ₀(N)
 
-For `level_structure = "Gamma0"` and N coprime to pℓ, vertices are pairs (E, C)
-with C ⊂ E[N] cyclic of order N, up to isomorphism; an ℓ-isogeny φ maps (E, C)
-to (E/ker φ, φ(C)) [Arpin 2022]. In general a level-H structure is an
-H-orbit of isomorphisms (Z/NZ)² → E[N], for H ≤ GL₂(Z/NZ); "full" is H = 1.
-Vertices will gain a component describing the structure, e.g. a generator of C
-as a point over an extension of F_{p²}, and `weights` become #Aut(E, structure)/2.
+`level_structure = "Gamma0"`, N ≥ 2 coprime to p and to every ℓ ∈ L, p ≥ 5; ids are
+`d1.N{N}.p{p}.L{...}` (an id with N > 1 means Γ₀(N); other structures will need a
+suffix when they are added). Mathematics and checks: `docs/MATH.md`.
+
+* **Vertices** are pairs (E, C), C ⊂ E[N] *cyclic* of order N, up to isomorphism;
+  an ℓ-isogeny φ maps (E, C) to (E/ker φ, φ(C)) [Arpin 2024].
+* **`vertices`** (graph files) and pack labels: `[a, b, c₀, c₁, …]`. j(E) = a + b·t.
+  The rest describes C on the fixed model of E (y² = x³ + 1 for j = 0,
+  y² = x³ + x for j = 1728, else y² = x³ + 3j(1728−j)x + 2j(1728−j)²): for each
+  prime power q^e ‖ N, in increasing order of q, the non-leading coefficients
+  (low degree first, each a pair u, v meaning u + v·t) of the kernel polynomial
+  ∏(x − x(P)) of the q-primary part of C, of degree ⌊q^e/2⌋. C is the
+  representative of its Aut(E)-orbit with the smallest such list. Vertices are
+  sorted by (b, a), then by the list. Graph files carry
+  `"level": {"N", "structure", "prime_powers", "label_degrees", "model"}`.
+* **`weights`** are w_v = #Aut(E, C)/2, and `mass` = Σ 1/w_v = (p−1)ψ(N)/12 with
+  ψ(N) = N∏_{q|N}(1 + 1/q).
+* **`num_vertices`** = 1 + dim S₂(Γ₀(pN))^{p-new}; `degree`, the adjacency format
+  and the relation w_{v'}A_{vv'} = w_v A_{v'v} are as for N = 1.
+* `num_fp_vertices`, `has_j0`, `has_j1728`, `p_mod_12` refer to j(E) only.
+
+Not populated yet: `"Gamma1"`, `"full"`, `"H"`. In general a level-H structure is
+an H-orbit of isomorphisms (Z/NZ)² → E[N], for H ≤ GL₂(Z/NZ); "full" is H = 1.
 
 ## Higher dimension: polarizations and μ, proposed design
 

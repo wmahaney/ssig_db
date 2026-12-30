@@ -157,9 +157,16 @@ export const fmtFp2 = (v) => {
   return b ? (a ? `${a} + ${bt}` : bt) : String(a);
 };
 
+const levelCoeffs = (v) => {
+  const out = [];
+  for (let i = 2; i + 1 < v.length; i += 2) out.push(fmtFp2([v[i], v[i + 1]]));
+  return out;
+};
+
 const typeLabel = (t) => (Array.isArray(t) ? `(${t.join(",")})` : t ?? null);
 
 export function vertexLabel(v) {
+  if (Array.isArray(v) && v.length > 2) return `j = ${fmtFp2(v)}, C = (${levelCoeffs(v).join(", ")})`;
   if (v == null || Array.isArray(v) || typeof v !== "object") return `j = ${fmtFp2(v)}`;
   if (v.label) return v.label;
   if (v.kind === "product" && Array.isArray(v.factors))
@@ -175,7 +182,10 @@ export function vertexInfo(v, weight = null) {
   if (v == null || Array.isArray(v) || typeof v !== "object") {
     const rows = [["j", fmtFp2(v)]];
     if (Array.isArray(v)) rows.push(["j ∈ F_p", v[1] ? "no" : "yes"]);
-    if (weight != null) rows.push(["#Aut(E)/2", String(weight)]);
+    // Level structure: entries after [a, b] are kernel polynomial coefficients of C (docs/SCHEMA.md).
+    const level = Array.isArray(v) && v.length > 2;
+    if (level) rows.push(["C (kernel polynomial coefficients)", levelCoeffs(v).join(", ")]);
+    if (weight != null) rows.push([level ? "#Aut(E, C)/2" : "#Aut(E)/2", String(weight)]);
     return rows;
   }
   const rows = [];
@@ -242,6 +252,12 @@ export function normalizeGraph(g) {
   // Short labels for lists and the simulation: j for g = 1, (j₁, j₂) for
   // products, "Jac k" for Jacobians (full invariants are in the inspector).
   const vertexShort = vertices.map((v, i) => {
+    if (Array.isArray(v) && v.length > 2) {
+      // level structure: number the classes (E, C) over the same j
+      let k = 0;
+      for (let m = i - 1; m >= 0 && vertices[m][0] === v[0] && vertices[m][1] === v[1]; m--) k++;
+      return `${fmtFp2(v)} · C${k + 1}`;
+    }
     if (!v || typeof v !== "object" || Array.isArray(v)) return fmtFp2(v);
     if (v.label) return v.label;
     if (v.kind === "product" && Array.isArray(v.factors)) return `(${v.factors.map(fmtFp2).join(", ")})`;
