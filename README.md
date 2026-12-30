@@ -90,6 +90,12 @@ python -m ssig.harvest extract                # fill in new/skipped invariants
 python -m ssig.harvest export --out data --pmax 5000       # for the website
 ```
 
+**Scripts.** `scripts/local/harvest.sh start|stop|status|log` runs the harvester in the
+background at low priority, and `scripts/arc/` splits a range of p over a Slurm job array on
+Virginia Tech ARC; `scripts/local/pull_arc.sh` downloads the results and merges them into your
+store. Intermediate files can be sent to a flash drive or another mount with
+`python -m ssig.harvest workdir PATH`. See [docs/HARVESTING.md](docs/HARVESTING.md).
+
 Stop with Ctrl-C, not Ctrl-Z: Ctrl-Z only suspends the process (it keeps its
 lock and memory); if that happened, type `fg` and then Ctrl-C. To keep it running
 after closing the terminal: `nohup python -m ssig.harvest run --yes &`. Progress is

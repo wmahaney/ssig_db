@@ -152,5 +152,13 @@ default saved by `init` / `move` in `~/.config/ssig/config.json`
 * `move --to PATH` checkpoints the catalog, copies the store to `PATH.partial`,
   verifies file count, total size and SQLite integrity, renames it to `PATH` and
   makes it the default. The source is kept unless `--delete-source` is given.
-* Logs (`<store>/logs`) and temporary files (`<store>/tmp`, used for SQLite
-  VACUUM and Python temp files) live on the store's own disk.
+* Logs (`<store>/logs`) live on the store's own disk. Temporary files (SQLite
+  VACUUM, Python temp files, shards being merged) go to `<store>/tmp`, or to the
+  work directory set with `workdir PATH` / `--work-dir` / `$SSIG_WORK`, e.g. a
+  flash drive; see [HARVESTING.md](HARVESTING.md).
+
+## Shards
+
+`plan`, `snapshot` and `merge` split a harvest over several machines and put
+the pieces back together; see [HARVESTING.md](HARVESTING.md) and
+`ssig/shards.py`.

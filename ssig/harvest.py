@@ -235,6 +235,7 @@ def harvest(store: Store, family_name: str, family_options: dict, jobs: int,
         signal.signal(signal.SIGTERM, _stop)
 
     completed, t_start = 0, time.time()
+    exhausted = False
     log.info("harvest start: family=%s options=%s jobs=%d store=%s",
              family_name, json.dumps(fam.options_json()), jobs, store.root)
     inflight = {}
@@ -255,6 +256,7 @@ def harvest(store: Store, family_name: str, family_options: dict, jobs: int,
                         break
                     t = next(todo, None)
                     if t is None:
+                        exhausted = True
                         break
                     have = sorted(existing & set(t.graph_ids))
                     fut = ex.submit(run_task, store.root, family_name, fam.options_json(),
@@ -286,7 +288,14 @@ def harvest(store: Store, family_name: str, family_options: dict, jobs: int,
         log.warning("aborted; in-flight tasks will be redone on restart")
     finally:
         signal.signal(signal.SIGINT, old)
-    log.info("harvest stop: %d tasks completed; catalog %s", completed, cat.counts())
+    failed_now = cat.db.execute("SELECT COUNT(*) FROM tasks WHERE status='failed'").fetchone()[0]
+    with cat.db:
+        cat.db.execute("INSERT OR REPLACE INTO info VALUES ('last_run', ?)", (json.dumps({
+            "finished": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "family": family_name,
+            "options": fam.options_json(), "completed": completed,
+            "complete": exhausted and not inflight, "failed_tasks": failed_now}),))
+    log.info("harvest stop: %d tasks completed%s; catalog %s", completed,
+             " (all tasks in range done)" if exhausted and not inflight else "", cat.counts())
     return completed
 
 
@@ -382,6 +391,9 @@ def main(argv=None):
         p.add_argument("--store", default=None,
                        help="store directory (default: $SSIG_STORE, else the store set by "
                             "'init'/'move', else ~/ssig_store)")
+        p.add_argument("--work-dir", default=None,
+                       help="directory for intermediate files, e.g. on a flash drive "
+                            "(default: $SSIG_WORK, else the one saved by 'workdir', else <store>/tmp)")
         p.add_argument("-v", "--verbose", action="store_true")
         p.add_argument("-y", "--yes", action="store_true",
                        help="answer yes to storage warnings (for unattended runs)")
@@ -435,6 +447,25 @@ def main(argv=None):
 
     s = sub.add_parser("status", help="summarise the store")
     common(s)
+    s.add_argument("--coverage", action="store_true", help="also list the ranges of p present")
+
+    pl = sub.add_parser("plan", help="split a range of p into shards of about equal work")
+    common(pl)
+    pl.add_argument("--pmin", type=int, required=True)
+    pl.add_argument("--pmax", type=int, required=True)
+    pl.add_argument("--shards", type=int, required=True)
+    pl.add_argument("--alpha", type=float, default=1.1,
+                    help="cost ~ n^alpha when the store has no timings to fit (default 1.1, measured)")
+
+    sn = sub.add_parser("snapshot", help="write a consistent .tar of the store (safe while running)")
+    common(sn)
+    sn.add_argument("--to", required=True, help="output .tar path (written atomically)")
+    sn.add_argument("--name", default=None, help="top-level directory name inside the tar")
+
+    mg = sub.add_parser("merge", help="merge other stores or snapshot .tar files into this store")
+    common(mg)
+    mg.add_argument("sources", nargs="+", help="store directories or snapshot .tar files")
+    mg.add_argument("--force", action="store_true", help="ignore a stale lock file")
 
     i = sub.add_parser("init", help="create a store (e.g. on an external drive) and make it the default")
     common(i)
@@ -450,6 +481,11 @@ def main(argv=None):
     w = sub.add_parser("where", help="show which store would be used and why")
     common(w)
 
+    wd = sub.add_parser("workdir", help="save (or clear) the default directory for intermediate files")
+    common(wd)
+    wd.add_argument("path", nargs="?", help="e.g. /media/you/FLASH; omit to show the current one")
+    wd.add_argument("--clear", action="store_true", help="go back to <store>/tmp")
+
     x = sub.add_parser("export", help="write the website's data/index.json + graph files")
     common(x)
     x.add_argument("--out", default="data")
@@ -462,8 +498,26 @@ def main(argv=None):
     root, source = resolve_store(a.store)
     if a.cmd == "where":
         from .location import config_path, mount_point
+        from .location import resolve_work
+        work, wsrc = resolve_work(a.work_dir)
         print(json.dumps({"store": root, "from": source, "config_file": config_path(),
-                          "mount_point": mount_point(root), "exists": os.path.isdir(root)}, indent=2))
+                          "mount_point": mount_point(root), "exists": os.path.isdir(root),
+                          "work_dir": work or os.path.join(root, "tmp"), "work_dir_from": wsrc,
+                          "work_dir_mount_point": mount_point(work or root)}, indent=2))
+        return
+    if a.cmd == "workdir":
+        from .location import check_work, config_path, resolve_work, save_config
+        if a.clear:
+            save_config(work_dir=None)
+            print(f"intermediate files go to <store>/tmp again (saved in {config_path()})")
+        elif a.path:
+            path = os.path.abspath(os.path.expanduser(a.path))
+            work = check_work(path, "workdir", root, a.yes)
+            save_config(work_dir=path)
+            print(f"intermediate files will go to {work} (saved in {config_path()})")
+        else:
+            work, wsrc = resolve_work(a.work_dir)
+            print(f"{work or os.path.join(root, 'tmp')} (from {wsrc})")
         return
     from .location import confirm, mount_point, system_mounts
     if a.cmd in ("init", "move"):
@@ -480,14 +534,24 @@ def main(argv=None):
         print(f"store ready at {root} (mount point {info['mount_point']})"
               + ("" if a.no_default else "; saved as the default store"))
         return
+    if a.cmd == "plan" and not os.path.isdir(root):
+        from .shards import format_plan, plan_shards
+        print(format_plan(plan_shards(a.pmin, a.pmax, a.shards, None, a.alpha)))
+        return
     check_store(root, source, allow_mount_change=getattr(a, "force", False), assume_yes=a.yes,
-                ask=a.cmd in ("run", "compact", "extract", "move"))
+                ask=a.cmd in ("run", "compact", "extract", "move", "merge"))
     if a.cmd == "move":
         with StoreLock(root, force=a.force):
             move_store(root, a.to, a.delete_source)
         return
-    # keep every temporary file (SQLite VACUUM, Python tempfile) on the store's disk
+    # Intermediate files (SQLite VACUUM, Python tempfile, unpacked shards during merge) go to
+    # the work directory if one is set (e.g. a flash drive), else to the store's own disk.
+    from .location import check_work, resolve_work
+    work, wsrc = resolve_work(a.work_dir)
     tmp = os.path.join(root, "tmp")
+    if work:
+        tmp = check_work(work, wsrc, root, a.yes,
+                         ask=a.cmd in ("run", "compact", "extract", "merge"))
     os.makedirs(tmp, exist_ok=True)
     os.environ["SQLITE_TMPDIR"] = os.environ["TMPDIR"] = tmp
     import tempfile
@@ -495,8 +559,26 @@ def main(argv=None):
     store = Store(root)
     setup_logging(store, a.verbose)
     if a.cmd == "status":
-        print(json.dumps({"store": store.root, **store.catalog.counts(),
-                          "extractors": {k: v.version for k, v in EXTRACTORS.items()}}, indent=2))
+        lr = store.catalog.db.execute("SELECT value FROM info WHERE key='last_run'").fetchone()
+        out = {"store": store.root, **store.catalog.counts(),
+               "extractors": {k: v.version for k, v in EXTRACTORS.items()},
+               "last_run": json.loads(lr[0]) if lr else None}
+        if a.coverage:
+            from .shards import coverage
+            out["coverage"] = coverage(store)
+        print(json.dumps(out, indent=2))
+        return
+    if a.cmd == "plan":
+        from .shards import format_plan, plan_shards
+        model = None
+        if os.path.exists(os.path.join(store.root, "catalog.sqlite")):
+            from .maintenance import fit_model
+            model = fit_model(store)
+        print(format_plan(plan_shards(a.pmin, a.pmax, a.shards, model, a.alpha)))
+        return
+    if a.cmd == "snapshot":
+        from .shards import snapshot
+        print(json.dumps(snapshot(store.root, a.to, a.name), indent=2))
         return
     if a.cmd == "estimate":
         from .maintenance import estimate_table
@@ -521,6 +603,13 @@ def main(argv=None):
             print(json.dumps(compact(store, a.keep_spectra, not a.no_vacuum), indent=2))
         elif a.cmd == "extract":
             extract(store, a.only.split(",") if a.only else None, _limits(a))
+        elif a.cmd == "merge":
+            from .shards import coverage, merge
+            for src in a.sources:
+                print(json.dumps(merge(store, src), indent=2))
+            cov = coverage(store)
+            print(json.dumps({"store": store.root, **store.catalog.counts(),
+                              "p_ranges": cov["ranges"][:20]}, indent=2))
 
 
 if __name__ == "__main__":
