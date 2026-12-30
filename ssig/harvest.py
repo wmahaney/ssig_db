@@ -29,6 +29,7 @@ import argparse
 import json
 import logging
 import logging.handlers
+import multiprocessing.util
 import shutil
 import signal
 import sys
@@ -553,6 +554,10 @@ def main(argv=None):
         tmp = check_work(work, wsrc, root, a.yes,
                          ask=a.cmd in ("run", "compact", "extract", "merge"))
     os.makedirs(tmp, exist_ok=True)
+    # Python >= 3.14 starts workers through a Unix socket that multiprocessing creates in its temp
+    # directory. FAT/exFAT flash drives cannot hold sockets (bind fails with EPERM), so fix that
+    # directory on the system's temp dir (it is cached) before redirecting everything else.
+    multiprocessing.util.get_temp_dir()
     os.environ["SQLITE_TMPDIR"] = os.environ["TMPDIR"] = tmp
     import tempfile
     tempfile.tempdir = tmp

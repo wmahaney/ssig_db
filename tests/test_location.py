@@ -189,3 +189,25 @@ def test_work_dir_on_system_disk_asks(tmp_path, monkeypatch, capsys):
     assert loc.check_work(work, "--work-dir", store, assume_yes=True) == os.path.join(work, "ssig_work")
     # read-only commands never ask: they fall back to the store's tmp
     assert loc.check_work(work + "2", "x", store, ask=False) == os.path.join(store, "tmp")
+
+
+def test_multiprocessing_temp_dir_stays_off_work_dir(tmp_path):
+    """The work dir may be a FAT/exFAT drive, which cannot hold the worker-launch socket."""
+    import subprocess
+    import sys
+    store, flash = str(tmp_path / "store"), str(tmp_path / "flash")
+    os.makedirs(flash)
+    code = ("import sys, multiprocessing as mp, multiprocessing.util as u\n"
+            "from ssig.harvest import main\n"
+            "if __name__ == '__main__':\n"
+            "    mp.set_start_method('forkserver')\n"
+            "    main(['run', '--store', sys.argv[1], '--work-dir', sys.argv[2], '--yes', '--pmax', '40',\n"
+            "          '--ells', '2', '--sets', '', '--jobs', '2', '--max-store-gb', '0', '--min-free-gb', '0'])\n"
+            "    assert not u.get_temp_dir().startswith(sys.argv[2])\n")
+    script = tmp_path / "run.py"
+    script.write_text(code)
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = {**os.environ, "PYTHONPATH": repo, "XDG_CONFIG_HOME": str(tmp_path / "cfg")}
+    env.pop("TMPDIR", None)
+    subprocess.run([sys.executable, str(script), store, flash], check=True, env=env, cwd=repo, timeout=120)
+    assert Store(store).catalog.counts()["tasks_failed"] == 0
